@@ -18,15 +18,15 @@ const int maxParticles = 260;
 
 class Particles {
   Particles({this.cap = maxParticles})
-      : px = Float32List(cap),
-        py = Float32List(cap),
-        vx = Float32List(cap),
-        vy = Float32List(cap),
-        life = Float32List(cap),
-        full = Float32List(cap),
-        size = Float32List(cap),
-        col = Float32List(cap * 3),
-        grav = Float32List(cap);
+    : px = Float32List(cap),
+      py = Float32List(cap),
+      vx = Float32List(cap),
+      vy = Float32List(cap),
+      life = Float32List(cap),
+      full = Float32List(cap),
+      size = Float32List(cap),
+      col = Float32List(cap * 3),
+      grav = Float32List(cap);
 
   final int cap;
   int n = 0;
@@ -54,7 +54,7 @@ class Particles {
         life,
         full,
         size,
-        grav
+        grav,
       ]) {
         a.setRange(0, keep, a, drop);
       }
@@ -67,13 +67,18 @@ class Particles {
     return s;
   }
 
-  void emit(double x, double y, int count, math.Random rng,
-      List<double> colour,
-      {double speed = sparkSpeed,
-      double life0 = sparkLife,
-      double gravityA = gravity,
-      double sizeA = 2.2,
-      double spread = 1.0}) {
+  void emit(
+    double x,
+    double y,
+    int count,
+    math.Random rng,
+    List<double> colour, {
+    double speed = sparkSpeed,
+    double life0 = sparkLife,
+    double gravityA = gravity,
+    double sizeA = 2.2,
+    double spread = 1.0,
+  }) {
     if (count <= 0) return;
     final int s = _room(count);
     final int k = n - s;
@@ -82,10 +87,10 @@ class Particles {
       final double ang = rng.nextDouble() * 2 * math.pi;
       final double mag =
           math.pow(0.25 + rng.nextDouble() * 0.75, 0.6).toDouble() *
-              speed *
-              spread;
-      final double jr = math.sqrt(rng.nextDouble()) *
-          math.max(1.0, sizeA * 2.2);
+          speed *
+          spread;
+      final double jr =
+          math.sqrt(rng.nextDouble()) * math.max(1.0, sizeA * 2.2);
       final double ja = rng.nextDouble() * 2 * math.pi;
       px[i] = x + math.cos(ja) * jr;
       py[i] = y + math.sin(ja) * jr;
@@ -133,8 +138,7 @@ class Particles {
     n = k;
   }
 
-  double alphaOf(int i) =>
-      (life[i] / math.max(full[i], 1e-6)).clamp(0.0, 1.0);
+  double alphaOf(int i) => (life[i] / math.max(full[i], 1e-6)).clamp(0.0, 1.0);
 
   double drawSize(int i) => size[i] * (0.35 + alphaOf(i) * 0.65);
 }
@@ -161,12 +165,22 @@ class Effects {
     rings.clear();
   }
 
-  void place(double x, double y, double radius,
-      {List<double> colour = const <double>[196, 224, 236],
-      double strength = 1.0}) {
-    parts.emit(x, y, (sparkCount * strength).toInt(), rng, colour,
-        speed: sparkSpeed * (0.8 + strength * 0.3),
-        sizeA: 2.1 * strength);
+  void place(
+    double x,
+    double y,
+    double radius, {
+    List<double> colour = const <double>[196, 224, 236],
+    double strength = 1.0,
+  }) {
+    parts.emit(
+      x,
+      y,
+      (sparkCount * strength).toInt(),
+      rng,
+      colour,
+      speed: sparkSpeed * (0.8 + strength * 0.3),
+      sizeA: 2.1 * strength,
+    );
     rings.add(Ring(x, y, radius * 0.45, ringLife, ringLife, colour));
     if (rings.length > maxRings) {
       rings.removeRange(0, rings.length - maxRings);
@@ -174,12 +188,18 @@ class Effects {
   }
 
   void lift(double x, double y) {
-    parts.emit(x, y, dustCount, rng, const <double>[150, 150, 146],
-        speed: 52.0,
-        life0: dustLife,
-        gravityA: -26.0,
-        sizeA: 1.5,
-        spread: 0.7);
+    parts.emit(
+      x,
+      y,
+      dustCount,
+      rng,
+      const <double>[150, 150, 146],
+      speed: 52.0,
+      life0: dustLife,
+      gravityA: -26.0,
+      sizeA: 1.5,
+      spread: 0.7,
+    );
   }
 
   void finish(int w, int h, {int n = 90}) {
@@ -187,9 +207,17 @@ class Effects {
     for (int i = 0; i < spots; i++) {
       final double x = w * 0.18 + rng.nextDouble() * w * 0.64;
       final double y = h * 0.22 + rng.nextDouble() * h * 0.44;
-      parts.emit(x, y, math.max(4, n ~/ spots), rng,
-          const <double>[188, 206, 214],
-          speed: 190.0, life0: 1.6, gravityA: 110.0, sizeA: 2.0);
+      parts.emit(
+        x,
+        y,
+        math.max(4, n ~/ spots),
+        rng,
+        const <double>[188, 206, 214],
+        speed: 190.0,
+        life0: 1.6,
+        gravityA: 110.0,
+        sizeA: 2.0,
+      );
     }
   }
 

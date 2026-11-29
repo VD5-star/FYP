@@ -46,7 +46,6 @@ MIN_SAMPLES = 10
 
 
 def torso_length(points: np.ndarray) -> float:
-    """Distance from mid-hip to mid-shoulder, in pixels."""
     mid_shoulder = (points[IDX["leftShoulder"]] + points[IDX["rightShoulder"]]) / 2
     mid_hip = (points[IDX["leftHip"]] + points[IDX["rightHip"]]) / 2
     return float(np.linalg.norm(mid_shoulder - mid_hip))
@@ -54,13 +53,6 @@ def torso_length(points: np.ndarray) -> float:
 
 @dataclass
 class BodyModel:
-    """Bone lengths for one person, in torso units.
-
-    Lengths are stored **relative to torso length**, never in pixels. A pixel
-    length is only correct at the distance it was measured at, and would be
-    wrong the moment the subject stepped towards or away from the camera. The
-    ratio is a property of the body.
-    """
 
     lengths: dict[str, float] = field(default_factory=dict)
 
@@ -68,22 +60,10 @@ class BodyModel:
 
     @property
     def ready(self) -> bool:
-        """True once enough bones are known to be worth enforcing.
-
-        Eight of the twelve, so a model built while an arm was out of frame
-        still applies to the legs rather than being discarded wholesale.
-        """
         return len(self.lengths) >= 8
 
 
 class SkeletonCalibrator:
-    """Learns a `BodyModel` from the first frames, then stops.
-
-    Silent and automatic, by choice: no instruction to follow and no way to get
-    it wrong. It runs on whatever the subject happens to be doing, which is why
-    the statistic is a median - it must survive the subject moving, and a mean
-    would be dragged by the frames where the model briefly lost a limb.
-    """
 
     def __init__(self, frames: int = 30, refresh_every: int = 300) -> None:
         self.frames = frames
@@ -123,13 +103,6 @@ class SkeletonCalibrator:
 
     def update(self, points: np.ndarray, visibility: np.ndarray,
                frame_size: tuple[int, int] | None = None) -> BodyModel:
-        """Feed one frame. Returns the current model, ready or not.
-
-        `frame_size` is `(width, height)`. When given, torso landmarks are
-        additionally required to be inside the picture - a landmark the model
-        placed outside the frame cannot describe the subject's scale, and
-        measured, its confidence says nothing about that.
-        """
         if self._count >= self.frames:
             self._since_refresh += 1
             if self._since_refresh < self.refresh_every:
@@ -190,16 +163,6 @@ class SkeletonCalibrator:
 
 
 def apply_model(points: np.ndarray, model: BodyModel) -> np.ndarray:
-    """Rebuild the skeleton with calibrated bone lengths.
-
-    Every direction is taken from the **original** detection, never from an
-    already-corrected parent. That ordering is the whole correctness argument:
-    measuring a child's direction from its moved parent mixes two coordinate
-    frames and compounds error down the chain, which was measured changing the
-    elbow angle by up to 175 degrees.
-
-    With directions from one consistent frame the angle change is exactly zero.
-    """
     if not model.ready:
         return points
 

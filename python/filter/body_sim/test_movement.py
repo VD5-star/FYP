@@ -11,13 +11,6 @@ from pose_sim import IDX
 def make_pose(knee_bend: float = 0.0, arm_raise: float = 0.0,
               rise: float = 0.0, scale: float = 1.0,
               centre_x: float = 360.0) -> tuple[np.ndarray, np.ndarray]:
-    """Build a plausible 33-landmark pose in pixel coordinates.
-
-    knee_bend  0 standing, 1 deep squat
-    arm_raise  0 arms down, 1 arms horizontal
-    rise       vertical offset in pixels, negative is upwards (a jump)
-    scale      body size, standing in for distance from the camera
-    """
     pts = np.zeros((33, 2), dtype=np.float64)
     vis = np.ones(33, dtype=np.float64)
 
@@ -84,7 +77,6 @@ def make_pose(knee_bend: float = 0.0, arm_raise: float = 0.0,
 
 
 def knee_angle(pts: np.ndarray) -> float:
-    """Interior knee angle from a synthetic pose."""
     h = pts[IDX["leftHip"]]
     k = pts[IDX["leftKnee"]]
     a = pts[IDX["leftAnkle"]]
@@ -105,12 +97,6 @@ def check(condition: bool, message: str) -> None:
         _failures.append(message)
 
 def test_dead_zone_is_enforced() -> None:
-    """A configuration inside the measured noise band must be rejected.
-
-    The published limits of agreement on knee angle are -6.7 to +11.9 degrees.
-    A dead zone narrower than that is not a tuning choice, it is a defect, and
-    the constructor refuses it rather than letting it ship.
-    """
     try:
         m.HysteresisConfig("bad", down_below=100, up_above=110)
         check(False, "a 10 degree dead zone should have been rejected")
@@ -130,13 +116,6 @@ def test_counts_a_clean_squat() -> None:
     step = 1 / 30
 
     def feed(bend: float, frames: int) -> list[m.RepResult]:
-        """Returns every frame's result.
-
-        The completion flag is raised on the single frame the repetition
-        finishes, not on every frame afterwards - so a test that only inspects
-        the last frame of a phase will miss it. An earlier version of this test
-        did exactly that and reported a failure that was not there.
-        """
         nonlocal t
         results = []
         for _ in range(frames):
@@ -145,25 +124,19 @@ def test_counts_a_clean_squat() -> None:
             t += step
         return results
 
-    feed(0.0, 20)                       # standing
+    feed(0.0, 20)
     check(counter.state is m.RepState.UP, "should start in UP while standing")
 
-    feed(0.95, 20)                      # descend and hold
+    feed(0.95, 20)
     check(counter.state is m.RepState.DOWN, "should reach DOWN in a deep squat")
 
-    results = feed(0.0, 20)             # stand back up
+    results = feed(0.0, 20)
     check(counter.count == 1, f"expected 1 rep, got {counter.count}")
     check(any(r.completed for r in results),
           "no frame reported the repetition completing")
 
 
 def test_jitter_cannot_produce_a_phantom_rep() -> None:
-    """The central claim: a wide dead zone makes angle noise harmless.
-
-    Published noise is +/-12 degrees. Here the angle is jittered by +/-15,
-    worse than measured, right at the standing position. A narrow threshold
-    would chatter; a 60 degree dead zone cannot.
-    """
     counter = m.RepCounter(m.SQUAT)
     t = 0.0
     pts, _ = make_pose(knee_bend=0.0)
@@ -179,15 +152,10 @@ def test_jitter_cannot_produce_a_phantom_rep() -> None:
 
 
 def test_a_single_frame_spike_is_ignored() -> None:
-    """Confirmation over consecutive frames kills spikes hysteresis cannot.
-
-    A spike large enough to cross a 60 degree dead zone still lasts one frame.
-    Limb swaps and detection glitches look exactly like this.
-    """
     counter = m.RepCounter(m.SQUAT)
     t = 0.0
     for i in range(120):
-        angle = 30.0 if i == 60 else 175.0   # one frame claiming a deep squat
+        angle = 30.0 if i == 60 else 175.0
         counter.update(angle, t)
         t += 1 / 30
 
@@ -196,7 +164,6 @@ def test_a_single_frame_spike_is_ignored() -> None:
 
 
 def test_partial_rep_is_reported_not_ignored() -> None:
-    """Going partway down and back up is useful feedback, not silence."""
     counter = m.RepCounter(m.SQUAT)
     t = 0.0
     step = 1 / 30
@@ -209,9 +176,9 @@ def test_partial_rep_is_reported_not_ignored() -> None:
             t += step
         return result
 
-    feed(175.0, 20)                     # standing
-    feed(130.0, 20)                     # into the dead zone, never reaching DOWN
-    result = feed(175.0, 20)            # back up
+    feed(175.0, 20)
+    feed(130.0, 20)
+    result = feed(175.0, 20)
 
     check(result.partial_count == 1,
           f"expected 1 partial, got {result.partial_count}")
@@ -219,16 +186,6 @@ def test_partial_rep_is_reported_not_ignored() -> None:
 
 
 def test_minimum_dwell_rejects_impossible_speed() -> None:
-    """A squat that bottoms out for a few milliseconds did not happen.
-
-    Note what has to be held constant for this to test what it claims. An
-    earlier version fed the fast frames at 300 fps and then returned to 30 fps.
-    But the return to UP needs three confirmation frames, and at 30 fps those
-    take 100 ms - so by the time the transition was accepted, the bottom *had*
-    been held for over 300 ms and the counter was right to count it.
-
-    Here the whole sequence runs at 300 fps, so the bottom is genuinely brief.
-    """
     counter = m.RepCounter(m.SQUAT)
     t = 0.0
     fast = 1 / 300
@@ -250,11 +207,6 @@ def test_minimum_dwell_rejects_impossible_speed() -> None:
 
 
 def test_repeated_bouncing_is_reported() -> None:
-    """Bouncing is the pattern worth surfacing, not one fast movement.
-
-    This is the other half of the dwell-time behaviour: silence on a single
-    borderline movement, feedback once it becomes a habit.
-    """
     counter = m.RepCounter(m.SQUAT)
     t = 0.0
     fast = 1 / 300
@@ -280,17 +232,6 @@ def test_repeated_bouncing_is_reported() -> None:
 
 
 def test_clean_reps_produce_no_false_partials() -> None:
-    """Found by driving realistic movement rather than step changes.
-
-    The dwell counter originally incremented on every frame a transition was
-    held back - but waiting out the dwell time is exactly what a normal
-    repetition does. At 30 fps a 300 ms dwell is nine frames, so every clean
-    squat accumulated nine 'blocks' and was reported as a partial on its way to
-    being counted as a success. Five ideal squats produced four phantom
-    partials.
-
-    Perfect movement must produce zero complaints.
-    """
     session = m.MovementSession()
     t = 0.0
     for _ in range(5):
@@ -308,7 +249,6 @@ def test_clean_reps_produce_no_false_partials() -> None:
 
 
 def test_missing_angle_is_not_a_state() -> None:
-    """None means 'not measured', which must not be read as movement."""
     counter = m.RepCounter(m.SQUAT)
     t = 0.0
     for _ in range(20):
@@ -323,15 +263,14 @@ def test_missing_angle_is_not_a_state() -> None:
 
 
 def test_arm_raise_inverted() -> None:
-    """The same machinery, with the working position at the top."""
     counter = m.RepCounter(m.ARM_RAISE, inverted=True)
     t = 0.0
     step = 1 / 30
     for _ in range(20):
-        counter.update(20.0, t)     # arms down
+        counter.update(20.0, t)
         t += step
     for _ in range(20):
-        counter.update(165.0, t)    # arms up
+        counter.update(165.0, t)
         t += step
     result = None
     for _ in range(20):
@@ -352,7 +291,6 @@ def test_com_sits_inside_the_body() -> None:
 
 
 def test_com_refuses_when_the_body_is_mostly_unseen() -> None:
-    """A CoM from three landmarks is a different quantity, not a worse one."""
     pts, vis = make_pose()
     for name in ("leftHip", "rightHip", "leftKnee", "rightKnee",
                  "leftAnkle", "rightAnkle", "leftShoulder", "rightShoulder"):
@@ -362,15 +300,6 @@ def test_com_refuses_when_the_body_is_mostly_unseen() -> None:
 
 
 def test_com_is_steadier_than_a_single_joint() -> None:
-    """The structural claim behind using CoM for jumps.
-
-    Independent per-landmark noise cancels in a mass-weighted average. This is
-    why published CoM tracking reaches 21 mm RMSE while single joints carry
-    several times that.
-
-    Tested directly: identical noise applied to every landmark, then compare the
-    scatter of the CoM against the scatter of one joint.
-    """
     rng = np.random.default_rng(42)
     base, vis = make_pose()
 
@@ -394,12 +323,6 @@ def test_com_is_steadier_than_a_single_joint() -> None:
 def simulate_jump(detector: m.JumpDetector, peak_metres: float = 0.30,
                   fps: int = 60, standing_seconds: float = 1.0,
                   tiptoe: bool = False) -> tuple[m.JumpEvent | None, float]:
-    """Drive the detector with a physically correct jump, or a tiptoe rise.
-
-    A real jump follows y = v*t - g*t^2/2 during flight. Tiptoes rises smoothly
-    and stops - no free fall - which is exactly the distinction the detector's
-    parabola fit is meant to catch.
-    """
     step = 1.0 / fps
     t = 0.0
     torso_px = 200.0
@@ -457,11 +380,6 @@ def test_detects_a_real_jump() -> None:
 
 
 def test_rejects_standing_on_tiptoes() -> None:
-    """The discrimination the literature does not cover, decided by physics.
-
-    Tiptoes rises the same distance but has no free-fall phase, so the fitted
-    acceleration is near zero rather than near g.
-    """
     detector = m.JumpDetector()
     event, _ = simulate_jump(detector, peak_metres=0.12, tiptoe=True)
     check(event is None, "rising onto tiptoes was reported as a jump")
@@ -479,7 +397,6 @@ def test_ignores_postural_sway() -> None:
 
 
 def test_losing_the_subject_aborts_the_jump() -> None:
-    """A jump that cannot be observed to its end must not be reported."""
     detector = m.JumpDetector()
     t = 0.0
     for _ in range(60):
@@ -501,7 +418,7 @@ def test_median_filter_rejects_a_spike() -> None:
     for i in range(12):
         pts = base.copy()
         if i == 8:
-            pts[IDX["leftWrist"]] += 400.0     # a limb-swap sized jump
+            pts[IDX["leftWrist"]] += 400.0
         out = filt(pts, t)
         t += 1 / 30
     check(np.allclose(out[IDX["leftWrist"]], base[IDX["leftWrist"]], atol=1.0),
@@ -509,13 +426,12 @@ def test_median_filter_rejects_a_spike() -> None:
 
 
 def test_median_filter_resets_across_a_gap() -> None:
-    """ML Kit's 100 ms rule: frames either side of a gap are not adjacent."""
     filt = m.MedianFilter(5)
     base, _ = make_pose()
     for i in range(10):
         filt(base, i / 30)
     moved = base + 50.0
-    out = filt(moved, 10 / 30 + 0.5)      # a 500 ms gap
+    out = filt(moved, 10 / 30 + 0.5)
     check(np.allclose(out, moved),
           "state from before a long gap was blended into the new frame")
 
@@ -536,16 +452,6 @@ def test_viewpoint_gate_detects_turning_away() -> None:
 
 
 def test_3d_yaw_beats_the_2d_estimate() -> None:
-    """The defect this pins, found against ground truth on a real photograph.
-
-    The 2D nose-based estimate reported 64 degrees of yaw for a subject whose
-    true yaw - from MediaPipe's 3D world landmarks - was 6.7 degrees. The gate
-    refused to analyse someone facing the camera.
-
-    The cause is anatomical: the nose follows the *head*, and a person can turn
-    their head while their torso squarely faces the camera. Glancing aside is
-    not a reason to stop measuring their squat.
-    """
     square = np.zeros((33, 3))
     square[IDX["leftShoulder"]] = (0.2, 0.0, 0.0)
     square[IDX["rightShoulder"]] = (-0.2, 0.0, 0.0)
@@ -569,7 +475,6 @@ def test_3d_yaw_beats_the_2d_estimate() -> None:
 
 
 def test_session_prefers_3d_yaw_when_available() -> None:
-    """A head turned aside must not stop analysis when the torso is square."""
     pts, vis = make_pose()
     pts = pts.copy()
     pts[IDX["nose"]][0] = 360.0 + 62
@@ -590,7 +495,6 @@ def test_session_prefers_3d_yaw_when_available() -> None:
 
 
 def test_session_still_refuses_a_genuinely_turned_torso() -> None:
-    """The gate must not become permissive - only accurate."""
     pts, vis = make_pose()
     profile = np.zeros((33, 3))
     profile[IDX["leftShoulder"]] = (0.05, 0.0, 0.2)
@@ -627,13 +531,6 @@ def test_subject_switch_on_a_size_jump() -> None:
 
 
 def test_subject_switch_detects_a_modest_build_change() -> None:
-    """The guard must catch more than a caricature.
-
-    The old torso threshold of 7.0 per second was above every build change
-    under 23%, so in practice the hip test was doing all the work - and it was
-    the hip test that fired on jumps. A 15% difference in build is an ordinary
-    difference between two adults and gives 4.50 /s, which must be caught.
-    """
     for scale in (0.85, 1.15):
         detector = m.SubjectSwitchDetector()
         pts, vis = make_pose(scale=1.0)
@@ -647,15 +544,9 @@ def test_subject_switch_detects_a_modest_build_change() -> None:
 
 
 def test_subject_switch_survives_an_explosive_jump() -> None:
-    """The measured defect, as a test.
-
-    A countermovement jump with a 133 ms push-off reaches a hip rate of about
-    14 torso-lengths per second. Measured over 399 physiologically-timed
-    movements, nothing real exceeds 15.22 /s across two consecutive frames.
-    """
     detector = m.SubjectSwitchDetector()
     fps = 30.0
-    drop = 0.45          # metres of hip drop at full knee bend
+    drop = 0.45
     pixels_per_metre = 400.0
 
     def frame(bend: float, airborne_m: float):
@@ -670,14 +561,14 @@ def test_subject_switch_survives_an_explosive_jump() -> None:
 
     sequence: list[tuple[float, float]] = []
     sequence += [(0.0, 0.0)] * 8
-    sequence += [(b, 0.0) for b in ease(0.0, 0.55, 10)]   # countermovement
-    sequence += [(b, 0.0) for b in ease(0.55, 0.0, 4)]    # 133 ms push-off
+    sequence += [(b, 0.0) for b in ease(0.0, 0.55, 10)]
+    sequence += [(b, 0.0) for b in ease(0.55, 0.0, 4)]
     take_off = (2 * 9.81 * 0.40) ** 0.5
     flight = int(round((2 * take_off / 9.81) * fps))
     for i in range(flight):
         s = (i + 1) / fps
         sequence.append((0.0, max(0.0, take_off * s - 0.5 * 9.81 * s * s)))
-    sequence += [(b, 0.0) for b in ease(0.0, 0.38, 3)]    # 100 ms absorption
+    sequence += [(b, 0.0) for b in ease(0.0, 0.38, 3)]
     sequence += [(b, 0.0) for b in ease(0.38, 0.0, 10)]
     sequence += [(0.0, 0.0)] * 8
 
@@ -693,11 +584,6 @@ def test_subject_switch_survives_an_explosive_jump() -> None:
 
 
 def test_scale_invariance_of_the_rep_counter() -> None:
-    """The same movement at two distances must count the same.
-
-    Angles are scale-free by construction, so this verifies the pose fixture
-    and the angle computation agree with that.
-    """
     for scale in (0.6, 1.0, 1.6):
         counter = m.RepCounter(m.SQUAT)
         t = 0.0
@@ -724,15 +610,6 @@ def test_session_declines_when_turned_away() -> None:
 
 def squat_sequence(session: m.MovementSession, start_t: float = 0.0,
                    fps: int = 30) -> float:
-    """Drive a session through one anatomically plausible squat.
-
-    The descent and ascent are **ramped over several frames** rather than
-    jumping from standing to bottom in one. That matters: a body cannot fold
-    instantaneously, and the subject-switch detector correctly treats an
-    instantaneous change as a different person. An earlier version of this test
-    stepped straight from bend 0.0 to 0.95 and then blamed the detector for
-    firing - the fixture was unphysical, not the code.
-    """
     t = start_t
     step = 1 / fps
 
@@ -751,11 +628,11 @@ def squat_sequence(session: m.MovementSession, start_t: float = 0.0,
             session.update(pts, vis, knee_angle(pts), t)
             t += step
 
-    hold(0.0, 20)       # standing
-    ramp(0.0, 0.95, 12)  # descend over 400 ms
-    hold(0.95, 15)      # hold the bottom
-    ramp(0.95, 0.0, 12)  # rise
-    hold(0.0, 20)       # standing again
+    hold(0.0, 20)
+    ramp(0.0, 0.95, 12)
+    hold(0.95, 15)
+    ramp(0.95, 0.0, 12)
+    hold(0.0, 20)
     return t
 
 
@@ -767,7 +644,6 @@ def test_session_counts_a_squat_end_to_end() -> None:
 
 
 def test_session_keeps_counts_across_a_subject_switch() -> None:
-    """A switch invalidates the rep in progress, not the ones already done."""
     session = m.MovementSession()
     t = squat_sequence(session)
     check(session.rep_counter.count == 1, "setup should have counted one rep")
@@ -780,12 +656,6 @@ def test_session_keeps_counts_across_a_subject_switch() -> None:
 
 
 def test_a_real_squat_does_not_trigger_a_subject_switch() -> None:
-    """The defect this pins.
-
-    A squat changes the apparent torso length by over 100% as the body folds
-    and foreshortens. A magnitude threshold fires on every repetition; a rate
-    threshold does not, because the change is gradual.
-    """
     session = m.MovementSession()
     t = 0.0
     step = 1 / 30
@@ -800,16 +670,6 @@ def test_a_real_squat_does_not_trigger_a_subject_switch() -> None:
           f"a normal squat triggered {switches} false subject switches")
 
 def test_non_squat_movements_count_nothing() -> None:
-    """Everyday movement must not be read as exercise.
-
-    False positives are worse than misses here. A missed repetition is a
-    nuisance; a phantom one means the app is reporting movement the user did
-    not make, which is the failure mode that destroys trust in the whole
-    signal.
-
-    Each of these is a plausible thing to do in front of a camera, and none of
-    them is a squat.
-    """
     rng = np.random.default_rng(1)
 
     def run(frames) -> m.MovementSession:
@@ -845,12 +705,6 @@ def test_non_squat_movements_count_nothing() -> None:
 
 
 def test_survives_dropped_frames() -> None:
-    """Measured: counting is unaffected up to 25% frame loss.
-
-    Beyond 40% it degrades - 4.1 of 5 - which is the honest limit rather than a
-    cliff. Worth knowing, because a mid-range phone under thermal load drops
-    frames rather than slowing down smoothly.
-    """
     rng = np.random.default_rng(0)
     session = m.MovementSession()
     t = 0.0
@@ -869,12 +723,6 @@ def test_survives_dropped_frames() -> None:
 
 
 def test_intermittent_occlusion_is_harmless() -> None:
-    """Measured: 5/5 squats and zero false partials under 15% occlusion.
-
-    This works because a missing angle is passed as None and treated as absence
-    of information rather than as a state. A leg hidden behind furniture for a
-    few frames is the normal case in a bedroom, not an edge case.
-    """
     rng = np.random.default_rng(0)
     session = m.MovementSession()
     t = 0.0
@@ -903,7 +751,7 @@ def main() -> int:
     for test in tests:
         try:
             test()
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             _failures.append(f"{test.__name__} raised {exc!r}")
 
     print(f"\n  {_passes} checks passed, {len(_failures)} failed")

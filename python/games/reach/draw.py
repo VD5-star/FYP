@@ -4,15 +4,14 @@ import cv2
 from angles import IDX
 from body import BONES, DRAW_THRESHOLD, HEAD
 from targets import BONUS, BONUS_SECONDS, FAR, NEAR, VERY_FAR
+import kit
 COLOR_BODY = (235, 235, 235)
-COLOR_FAINT = (140, 140, 140)
-COLOR_TEXT = (255, 255, 255)
 COLOR_SHADOW = (0, 0, 0)
-COLOR_ENDING = (120, 120, 255)
+COLOR_ENDING = (255, 120, 120)
 BAND_COLORS = {
     NEAR: (120, 220, 120),
-    FAR: (240, 200, 90),
-    VERY_FAR: (120, 160, 255),
+    FAR: (90, 200, 240),
+    VERY_FAR: (255, 160, 120),
     BONUS: (255, 150, 255),
 }
 FLASH_SECONDS = 0.35
@@ -106,59 +105,25 @@ def draw_targets(image, targets, now, fade=1.0, colour_override=None):
             continue
         p0 = (cx - r, cy - r)
         p1 = (cx + r, cy + r)
-        alpha = 0.30 * fade * (0.30 + 0.70 * life)
+        alpha = 0.78 * fade * (0.45 + 0.55 * life)
         overlay = image.copy()
         cv2.rectangle(overlay, p0, p1, colour, -1, cv2.LINE_AA)
         cv2.addWeighted(overlay, alpha, image, 1 - alpha, 0, image)
         cv2.rectangle(image, p0, p1, COLOR_SHADOW, 6, cv2.LINE_AA)
         cv2.rectangle(image, p0, p1, colour, 3, cv2.LINE_AA)
-        if target.bonus:
-            label = f"+{int(BONUS_SECONDS)}s"
-        else:
-            label = str(target.points)
-        scale = max(0.45, r / 40.0)
-        size = cv2.getTextSize(label, cv2.FONT_HERSHEY_SIMPLEX, scale, 2)[0]
-        origin = (cx - size[0] // 2, cy + size[1] // 2)
-        cv2.putText(image, label, origin, cv2.FONT_HERSHEY_SIMPLEX, scale,
-                    COLOR_SHADOW, 4, cv2.LINE_AA)
-        cv2.putText(image, label, origin, cv2.FONT_HERSHEY_SIMPLEX, scale,
-                    colour, 2, cv2.LINE_AA)
-def draw_flash(image, state, now):
-    if state.last_hit is None:
+        label = f"+{int(BONUS_SECONDS)}s" if target.bonus else str(target.points)
+        kit.text(image, label, cx, cy, max(14, int(r * 0.62)), 0xFF000000,
+                 "bold", "mm")
+def draw_burst(image, burst, now):
+    if burst is None:
         return
-    age = now - state.last_hit
-    if age > FLASH_SECONDS:
+    x, y, r, band, at = burst
+    age = now - at
+    if age < 0 or age > FLASH_SECONDS:
         return
-    strength = 1.0 - age / FLASH_SECONDS
-    colour = BAND_COLORS.get(state.last_band, COLOR_BODY)
+    k = age / FLASH_SECONDS
+    colour = BAND_COLORS.get(band, COLOR_BODY)
     overlay = image.copy()
-    cv2.rectangle(overlay, (0, 0), (image.shape[1], image.shape[0]), colour, -1)
-    cv2.addWeighted(overlay, 0.18 * strength, image, 1 - 0.18 * strength, 0,
-                    image)
-def _text(image, label, origin, scale, colour, weight=2):
-    cv2.putText(image, label, origin, cv2.FONT_HERSHEY_SIMPLEX, scale,
-                COLOR_SHADOW, weight + 3, cv2.LINE_AA)
-    cv2.putText(image, label, origin, cv2.FONT_HERSHEY_SIMPLEX, scale,
-                colour, weight, cv2.LINE_AA)
-def draw_hud(image, game, now):
-    h, w = image.shape[:2]
-    _text(image, str(game.state.score), (24, 64), 1.6, COLOR_TEXT, 3)
-    streak = game.state.streak % 5
-    for i in range(5):
-        cx = 30 + i * 18
-        colour = BAND_COLORS[BONUS] if i < streak else (70, 70, 70)
-        cv2.circle(image, (cx, 96), 5, colour, -1, cv2.LINE_AA)
-    if game.mode == "timed":
-        left = game.remaining(now)
-        label = f"{left:04.1f}"
-        size = cv2.getTextSize(label, cv2.FONT_HERSHEY_SIMPLEX, 1.2, 3)[0]
-        colour = (110, 110, 255) if left <= 10.0 else COLOR_TEXT
-        _text(image, label, (w - size[0] - 24, 60), 1.2, colour, 3)
-        bar = int((w - 48) * min(1.0, left / max(game.total_time(), 1e-6)))
-        cv2.rectangle(image, (24, 78), (w - 24, 86), (60, 60, 60), -1)
-        cv2.rectangle(image, (24, 78), (24 + bar, 86), colour, -1)
-def draw_waiting(image):
-    h, w = image.shape[:2]
-    label = "step back so I can see you"
-    size = cv2.getTextSize(label, cv2.FONT_HERSHEY_SIMPLEX, 0.9, 2)[0]
-    _text(image, label, ((w - size[0]) // 2, h - 60), 0.9, COLOR_FAINT)
+    cv2.circle(overlay, (int(x), int(y)), int(r * (1.0 + 0.8 * k)), colour,
+               max(1, int(5 * (1 - k) + 1)), cv2.LINE_AA)
+    cv2.addWeighted(overlay, 1.0 - k, image, k, 0, image)

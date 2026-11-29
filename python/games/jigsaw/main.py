@@ -21,8 +21,6 @@ MIN_PIECE_PX = 52.0
 PICK = "pick"
 SETUP = "setup"
 GAME = "game"
-STOP_R = 34
-STOP_PAD = 26
 class App:
     def __init__(self, width: int, height: int, style: str,
                  seed: int | None, sound: int = 2,
@@ -105,20 +103,17 @@ class App:
         z.add("start", Rect(sx + bw + gap, y, bw, bh))
         self.build_thumbs()
     def setup_zones(self) -> None:
-        z = self.zones
-        z.clear()
         avail = self.sizes()
         if self.size_pick >= len(SIZES) or SIZES[self.size_pick] not in avail:
             self.size_pick = SIZES.index(avail[-1])
-        sw = min(460, self.w - 140)
-        y = int(self.h * 0.44)
-        z.add("pieces", Rect((self.w - sw) // 2, y, sw, 56))
-        bw, bh, gap = 180, 56, 20
-        x0 = (self.w - (bw * 2 + gap)) // 2
-        z.add("square", Rect(x0, y + 128, bw, bh))
-        z.add("interlock", Rect(x0 + bw + gap, y + 128, bw, bh))
-        z.add("start", Rect((self.w - 220) // 2, y + 206, 220, 62))
-        z.add("back", Rect(26, 26, 140, 50))
+        lay = draw.setup_layout(self.w, self.h)
+        self._fill({k: lay[k] for k in ("pieces", "square", "interlock",
+                                        "start", "back")})
+    def _fill(self, rects: dict) -> None:
+        z = self.zones
+        z.clear()
+        for k, r in rects.items():
+            z.add(k, r)
     def size_options(self) -> list[int]:
         return self.sizes()
     def set_size(self, x: int) -> None:
@@ -171,46 +166,14 @@ class App:
         t.start()
         self._warm_thread = t
     def game_zones(self) -> None:
-        z = self.zones
-        z.clear()
-        cy = int(self.h * 0.5)
-        z.add("stop", Rect(self.w - STOP_PAD - STOP_R * 2, cy - STOP_R,
-                           STOP_R * 2, STOP_R * 2))
+        self._fill({"stop": Rect(self.w - 12 - 48, 8, 48, 48)})
     def pause_zones(self) -> None:
-        z = self.zones
-        z.clear()
-        pw = min(440, self.w - 80)
-        ph = 286
-        px = (self.w - pw) // 2
-        py = (self.h - ph) // 2
-        z.add("panel", Rect(px, py, pw, ph))
-        pad = 28
-        gap = 14
-        bw = (pw - pad * 2 - gap) // 2
-        bh = 52
-        x0 = px + pad
-        x1 = x0 + bw + gap
-        z.add("volume", Rect(x0, py + 56, pw - pad * 2, 52))
-        y = py + 138
-        z.add("resume", Rect(x0, y, bw, bh))
-        z.add("again", Rect(x1, y, bw, bh))
-        z.add("shuffle", Rect(x0, y + bh + gap, bw, bh))
-        z.add("home", Rect(x1, y + bh + gap, bw, bh))
+        self._fill(draw.pause_layout(self.w, self.h))
     def done_zones(self) -> None:
-        z = self.zones
-        z.clear()
-        z.add("again", Rect(self.w // 2 - 200, self.h // 2 + 16, 180, 54))
-        z.add("back", Rect(self.w // 2 + 20, self.h // 2 + 16, 180, 54))
+        lay = draw.done_layout(self.w, self.h)
+        self._fill({k: lay[k] for k in ("again", "back")})
     def settings_zones(self) -> None:
-        z = self.zones
-        z.clear()
-        pw = min(520, self.w - 80)
-        ph = 260
-        px = (self.w - pw) // 2
-        py = (self.h - ph) // 2
-        z.add("panel", Rect(px, py, pw, ph))
-        z.add("volume", Rect(px + 30, py + 112, pw - 60, 56))
-        z.add("close", Rect(self.w // 2 - 85, py + ph - 76, 170, 54))
+        self._fill(draw.settings_layout(self.w, self.h))
     def start(self) -> None:
         rows = SIZES[self.size_pick]
         tray, area_w, area_h = self.layout()
@@ -490,8 +453,9 @@ class App:
             thumb = None
             if self.custom is None:
                 thumb = self.thumbs.get(self.names[self.pick])
+            title = "your photo" if self.custom is not None                 else self.names[self.pick]
             draw.draw_setup(self.canvas, self.zones, SIZES, self.size_pick,
-                            self.style, self.size_options(), thumb)
+                            self.style, self.size_options(), thumb, title)
             return
         draw.draw_board(self.canvas, self.board, self.image, now, self.fx)
         if not self.board.solved:

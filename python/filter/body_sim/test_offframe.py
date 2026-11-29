@@ -35,7 +35,6 @@ def calibrated(frames: int = 40):
 
 
 def established(landmark: str = 'leftWrist', frames: int = 30):
-    """A tracker that has properly observed the whole body."""
     cal, points, visibility = calibrated()
     tracker = occ.OcclusionTracker()
     t = 0.0
@@ -58,19 +57,12 @@ def test_outside_frame_detects_each_edge() -> None:
 
 
 def test_outside_frame_rejects_non_finite() -> None:
-    """A NaN coordinate cannot be drawn or measured from."""
     for bad in (np.array([np.nan, 300.0]), np.array([600.0, np.inf])):
         check(occ.outside_frame(bad, W, H),
               f'{bad} was treated as a position inside the frame')
 
 
 def test_edge_margin_is_smaller_than_the_noise_it_absorbs() -> None:
-    """The margin exists only to stop boundary flicker.
-
-    Measured landmark noise on a real human is 1.09 px. The first value tried
-    here was 2%, which on a 1280-wide frame is 26 px - twenty-four times the
-    noise - and it measurably admitted two genuinely off-frame landmarks.
-    """
     margin_px = W * occ.EDGE_MARGIN
     check(1.09 < margin_px < 10.0,
           f'the edge margin is {margin_px:.1f} px; it should be a little above '
@@ -78,7 +70,6 @@ def test_edge_margin_is_smaller_than_the_noise_it_absorbs() -> None:
 
 
 def test_off_frame_landmarks_are_discarded_whatever_their_confidence() -> None:
-    """The measured failure: 0.82 confidence at x = 1354 in a 1280 frame."""
     tracker, cal, points, visibility, t = established()
     moved = points.copy()
     moved[IDX['leftWrist']] = np.array([W + 74.0, 363.0])
@@ -94,11 +85,6 @@ def test_off_frame_landmarks_are_discarded_whatever_their_confidence() -> None:
 
 
 def test_leaving_the_frame_erases_the_memory() -> None:
-    """A limb that walks out of shot is gone, not hidden.
-
-    Holding its last position would pin it to the edge of the picture, and on
-    return that position would be stale by however long it was away.
-    """
     tracker, cal, points, visibility, t = established()
     i = IDX['leftWrist']
 
@@ -115,7 +101,6 @@ def test_leaving_the_frame_erases_the_memory() -> None:
           'a limb with no history was given a position anyway')
 
 def test_a_never_seen_limb_is_not_invented() -> None:
-    """The model reports high confidence for limbs it has never seen."""
     cal, points, visibility = calibrated()
     tracker = occ.OcclusionTracker()
     tracker.update(points, visibility, cal.model, 0.0, W, H)
@@ -145,7 +130,6 @@ def test_a_limb_seen_enough_is_held() -> None:
 
 
 def test_the_threshold_is_where_it_is_documented() -> None:
-    """One frame is not enough, and this is why the number matters."""
     cal, points, visibility = calibrated()
     i = IDX['leftWrist']
     hidden = visibility.copy()
@@ -170,7 +154,6 @@ def test_the_threshold_is_where_it_is_documented() -> None:
 
 
 def test_doubtful_frames_do_not_count_towards_being_trusted() -> None:
-    """Otherwise a limb could be established from the frames it was missing."""
     cal, points, visibility = calibrated()
     tracker = occ.OcclusionTracker()
     i = IDX['leftWrist']
@@ -224,7 +207,6 @@ def test_nothing_is_drawn_for_discarded_landmarks() -> None:
 
 
 def test_off_frame_landmarks_are_not_drawn_without_a_report() -> None:
-    """The drawing must protect itself, not rely on being told."""
     points, visibility = make_pose()
     moved = points.copy()
     moved[IDX['leftWrist']] = np.array([W + 200.0, 300.0])
@@ -236,15 +218,6 @@ def test_off_frame_landmarks_are_not_drawn_without_a_report() -> None:
     check(True, 'drawing with an off-frame landmark did not crash')
 
 def test_anchor_holds_a_still_joint() -> None:
-    """A still joint must stay put far better than the raw detection.
-
-    Not perfectly: measured, 1.08% of frames exceed the release threshold by
-    chance at the real 1.09 px noise floor, and each frees the joint. A
-    running-mean leash was tried against exactly this and measured to change
-    nothing (4.37 px either way), so it was removed.
-
-    What is checked is the excursion against what the raw detection does.
-    """
     points, _ = make_pose()
     torso = 200.0
     a = anchor_mod.JointAnchor()
@@ -265,13 +238,6 @@ def test_anchor_holds_a_still_joint() -> None:
 
 
 def test_anchor_beats_the_raw_detection_it_replaces() -> None:
-    """The honest comparison, since the anchor cannot be perfectly still.
-
-    Measured: 1.08% of frames exceed the release threshold by chance at the
-    real noise floor, which frees the joint. So some residual drift is
-    unavoidable without also resisting real movement. What must be true is
-    that the anchored joint moves far less than the raw one.
-    """
     points, _ = make_pose()
     torso = 200.0
     a = anchor_mod.JointAnchor()
@@ -294,7 +260,6 @@ def test_anchor_beats_the_raw_detection_it_replaces() -> None:
 
 
 def test_anchor_follows_real_movement() -> None:
-    """Fast movement must pass through untouched, or the counter breaks."""
     points, _ = make_pose()
     torso = 200.0
     a = anchor_mod.JointAnchor()
@@ -310,7 +275,6 @@ def test_anchor_follows_real_movement() -> None:
 
 
 def test_anchor_releases_progressively() -> None:
-    """No hard boundary, or a joint starting to move would visibly snap."""
     points, _ = make_pose()
     torso = 200.0
     fractions = []
@@ -329,7 +293,6 @@ def test_anchor_releases_progressively() -> None:
 
 
 def test_anchor_ignores_unusable_landmarks() -> None:
-    """Anchoring a discarded landmark would keep a dead position alive."""
     points, _ = make_pose()
     torso = 200.0
     a = anchor_mod.JointAnchor()
@@ -345,7 +308,6 @@ def test_anchor_ignores_unusable_landmarks() -> None:
 
 
 def test_anchor_survives_non_finite_input() -> None:
-    """One NaN must not poison the anchor for every later frame."""
     points, _ = make_pose()
     torso = 200.0
     a = anchor_mod.JointAnchor()
@@ -360,13 +322,6 @@ def test_anchor_survives_non_finite_input() -> None:
 
 
 def test_anchor_never_pushes_a_landmark_out_of_frame() -> None:
-    """The anchor runs after the out-of-frame check, so it can undo it.
-
-    Measured across 28 real clips: 10 landmarks ended up 0.9 to 2.2 px past an
-    edge because the held position drifted outside after being passed as
-    drawable. Clamped, not discarded - the detection was inside, so the joint
-    is genuinely there and only the hold moved it.
-    """
     points, _ = make_pose()
     torso = 200.0
     a = anchor_mod.JointAnchor()
@@ -381,7 +336,6 @@ def test_anchor_never_pushes_a_landmark_out_of_frame() -> None:
 
 
 def test_anchor_leaves_genuinely_off_frame_landmarks_alone() -> None:
-    """Clamping must not drag a landmark that really is outside back in."""
     points, _ = make_pose()
     torso = 200.0
     a = anchor_mod.JointAnchor()
@@ -395,15 +349,10 @@ def test_anchor_leaves_genuinely_off_frame_landmarks_alone() -> None:
 
 
 def test_calibration_accepts_a_low_confidence_torso_that_is_in_frame() -> None:
-    """The 0.5 torso gate discarded 98% of frames on upper-body clips.
-
-    Confidence is not a statement about position - the same lesson as the
-    off-frame work. What matters is whether the torso is inside the picture.
-    """
     points, visibility = make_pose()
     low = visibility.copy()
     for name in ('leftShoulder', 'rightShoulder', 'leftHip', 'rightHip'):
-        low[IDX[name]] = 0.35  # under the old 0.5 gate, over the new 0.2
+        low[IDX[name]] = 0.35
 
     cal = SkeletonCalibrator()
     for _ in range(40):
@@ -414,7 +363,6 @@ def test_calibration_accepts_a_low_confidence_torso_that_is_in_frame() -> None:
 
 
 def test_calibration_rejects_a_torso_outside_the_frame() -> None:
-    """A waist-up shot has no measurable torso, and must not pretend to."""
     points, visibility = make_pose()
     below = points.copy()
     below[IDX['leftHip']] = np.array([600.0, H * 1.34])
@@ -429,7 +377,6 @@ def test_calibration_rejects_a_torso_outside_the_frame() -> None:
 
 
 def test_calibration_learn_window_matches_the_measurement() -> None:
-    """30 frames beat 60 on real clips; a change needs re-measuring."""
     cal = SkeletonCalibrator()
     check(cal.frames == 30,
           f'the learn window is {cal.frames}; 30 was measured to give 2.4% '
@@ -440,13 +387,6 @@ def test_calibration_learn_window_matches_the_measurement() -> None:
 
 
 def test_a_held_limb_follows_the_body_as_it_changes_size() -> None:
-    """A hold stores an offset from the body, not a pixel position.
-
-    Measured on a clip where the torso spanned 33 to 182 px: a held elbow gave
-    a bone-ratio spread of 553.9%, against 29.2% over the frames where the
-    same bone was actually seen. The limb had not moved - the reference it was
-    compared against had changed size.
-    """
     tracker, cal, points, visibility, t = established(
         frames=occ.FRAMES_BEFORE_TRUSTED + 5)
     i = IDX['leftWrist']
@@ -475,11 +415,6 @@ def test_a_held_limb_follows_the_body_as_it_changes_size() -> None:
 
 
 def test_rebasing_never_puts_a_held_limb_outside_the_frame() -> None:
-    """Scaling an offset can throw a held limb past an edge.
-
-    Measured: 16 landmarks across 28 clips ended up outside the picture this
-    way, after rule 1 had already run and passed them.
-    """
     tracker, cal, points, visibility, t = established(
         frames=occ.FRAMES_BEFORE_TRUSTED + 5)
     i = IDX['leftWrist']
@@ -501,12 +436,6 @@ def test_rebasing_never_puts_a_held_limb_outside_the_frame() -> None:
 
 
 def test_angle_guard_rejects_an_impossible_change() -> None:
-    """The gap both landmark guards missed.
-
-    Measured on real footage: a 153.8 degree knee change in one frame passed
-    the bone-length and teleport guards untouched, because the landmark had
-    moved only a fraction of a torso and the bone stayed plausible.
-    """
     guard = ang_mod.AngleRateGuard()
     check(guard.check('leftKnee', 90.0, 0.00), 'the first angle was rejected')
     check(not guard.check('leftKnee', 244.0, 0.04),
@@ -514,7 +443,6 @@ def test_angle_guard_rejects_an_impossible_change() -> None:
 
 
 def test_angle_guard_allows_fast_real_movement() -> None:
-    """p90 of honest movement is 7 deg/frame; the guard sits at 20."""
     guard = ang_mod.AngleRateGuard()
     t = 0.0
     rejected = 0
@@ -529,7 +457,6 @@ def test_angle_guard_allows_fast_real_movement() -> None:
 
 
 def test_angle_guard_does_not_drag_its_reference() -> None:
-    """One bad frame must not poison the next comparison."""
     guard = ang_mod.AngleRateGuard()
     guard.check('leftKnee', 90.0, 0.00)
     check(not guard.check('leftKnee', 250.0, 0.04), 'the spike was accepted')
@@ -539,7 +466,6 @@ def test_angle_guard_does_not_drag_its_reference() -> None:
 
 
 def test_angle_guard_forgives_a_detection_gap() -> None:
-    """A gap is a discontinuity, not fast movement."""
     guard = ang_mod.AngleRateGuard()
     guard.check('leftKnee', 90.0, 0.0)
     check(guard.check('leftKnee', 170.0, 3.0),
@@ -574,7 +500,6 @@ def test_anchor_refuses_a_bad_configuration() -> None:
 
 
 def test_anchor_thresholds_match_the_measurement() -> None:
-    """0.005/0.015 was chosen by measurement; a change needs re-measuring."""
     check(abs(anchor_mod.QUIET_THRESHOLD - 0.005) < 1e-9
           and abs(anchor_mod.RELEASE_THRESHOLD - 0.015) < 1e-9,
           'the anchor thresholds no longer match the measured choice of '
@@ -586,7 +511,7 @@ def main() -> int:
     for test in tests:
         try:
             test()
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             _failures.append(f'{test.__name__} raised {exc!r}')
 
     print(f'\n  {_passes} checks passed, {len(_failures)} failed')

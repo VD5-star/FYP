@@ -1,15 +1,12 @@
-import threading
 import time
 import cv2
 import numpy as np
 import audio as audio_mod
-import draw
-import scenes as scenes_mod
 import session as S
 import sounds
 from main import MENU, OVER, RUN, App
 from session import Session
-from ui import TOUCH_MIN, Rect, Zones
+from ui import TOUCH_MIN
 DOWN = cv2.EVENT_LBUTTONDOWN
 UP = cv2.EVENT_LBUTTONUP
 fails = []
@@ -219,47 +216,6 @@ w = s.scene_weights()
 ok("every picture is present", all(v > 0 for v in w.values()), str(w))
 ok("evenly", max(w.values()) - min(w.values()) < 1e-6)
 print()
-print("== the scenes are calm and dark enough for a dim room ==")
-sc = scenes_mod.render_all(560, 360)
-for n in sounds.NAMES:
-    img = sc[n]
-    g = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
-    print(f"       {n:6}: brightness {g.mean():5.1f}  "
-          f"darkest {g.min():3}  brightest {g.max():3}")
-    ok(f"{n} is not glaring", g.mean() <= scenes_mod.MAX_LUMA + 1,
-       f"{g.mean():.1f}")
-    ok(f"{n} is not pure black", g.mean() > 12, f"{g.mean():.1f}")
-    ok(f"{n} has some texture", float(g.std()) > 6,
-       f"std {float(g.std()):.1f}")
-    ok(f"{n} no blown highlights",
-       float((g > 245).mean()) < 0.01,
-       f"{float((g>245).mean())*100:.2f}% near white")
-print()
-print("== the five pictures look different from each other ==")
-small = {n: cv2.resize(sc[n], (12, 8)).astype(np.float32).ravel()
-         for n in sounds.NAMES}
-worst = (1e9, "", "")
-for i, a in enumerate(sounds.NAMES):
-    for b in sounds.NAMES[i + 1:]:
-        d = float(np.linalg.norm(small[a] - small[b])
-                  / np.sqrt(small[a].size))
-        if d < worst[0]:
-            worst = (d, a, b)
-ok("even the closest pair differs", worst[0] > 6.0,
-   f"{worst[1]} vs {worst[2]} = {worst[0]:.1f}")
-print()
-print("== the screen text stays readable over every picture ==")
-canvas = np.zeros((360, 560, 3), np.uint8)
-for n in sounds.NAMES:
-    canvas[:] = sc[n]
-    draw.darken(canvas, draw.VEIL)
-    g = cv2.cvtColor(canvas, cv2.COLOR_BGR2GRAY)
-    bg = float(g.mean())
-    fg = 0.114 * draw.TEXT[0] + 0.587 * draw.TEXT[1] + 0.299 * draw.TEXT[2]
-    ratio = (fg + 12) / (bg + 12)
-    ok(f"text stands out on {n}", ratio > 2.6,
-       f"text {fg:.0f} vs picture {bg:.0f} = {ratio:.1f}x")
-print()
 print("== every control is big enough to touch, and none overlap ==")
 a = App(560, 420, audio_on=False)
 for label, mk in (("menu", a.menu_zones), ("running", a.run_zones),
@@ -292,27 +248,33 @@ print()
 print("== the whole thing runs by touch ==")
 a = App(700, 520, audio_on=False)
 ok("starts in the menu", a.mode == MENU)
-ok("waits before it is ready", not a.ready)
 a.wait_ready(90)
 ok("becomes ready", a.ready)
 r = a.zones["minutes"]
-ok("the minutes slider is there", "minutes" in a.zones)
+ok("the minutes dial is there", "minutes" in a.zones)
 ok("it is touchable", r.touchable())
-a.on_mouse(cv2.EVENT_LBUTTONDOWN, r.x + 4, r.cy, 0, None)
-a.on_mouse(cv2.EVENT_MOUSEMOVE, r.x1 - 4, r.cy, 0, None)
-a.on_mouse(cv2.EVENT_LBUTTONUP, r.x1 - 4, r.cy, 0, None)
-ok("dragging right gives the longest", a.minutes == S.MAX_MINUTES,
+a.on_mouse(cv2.EVENT_LBUTTONDOWN, r.cx, r.y + 4, 0, None)
+a.on_mouse(cv2.EVENT_LBUTTONUP, r.cx, r.y + 4, 0, None)
+ok("straight up is the default", a.minutes == S.DEFAULT_MINUTES,
    str(a.minutes))
-a.on_mouse(cv2.EVENT_LBUTTONDOWN, r.cx, r.cy, 0, None)
-a.on_mouse(cv2.EVENT_MOUSEMOVE, r.x + 4, r.cy, 0, None)
-a.on_mouse(cv2.EVENT_LBUTTONUP, r.x + 4, r.cy, 0, None)
-ok("dragging left gives the shortest", a.minutes == S.MIN_MINUTES,
+a.on_mouse(cv2.EVENT_LBUTTONDOWN, r.cx, r.y + 4, 0, None)
+a.on_mouse(cv2.EVENT_MOUSEMOVE, r.x1 - 2, r.y1 - 2, 0, None)
+a.on_mouse(cv2.EVENT_LBUTTONUP, r.x1 - 2, r.y1 - 2, 0, None)
+ok("turning right gives the longest", a.minutes == S.MAX_MINUTES,
+   str(a.minutes))
+a.on_mouse(cv2.EVENT_LBUTTONDOWN, r.cx, r.y + 4, 0, None)
+a.on_mouse(cv2.EVENT_MOUSEMOVE, r.x + 2, r.y1 - 2, 0, None)
+a.on_mouse(cv2.EVENT_LBUTTONUP, r.x + 2, r.y1 - 2, 0, None)
+ok("turning left gives the shortest", a.minutes == S.MIN_MINUTES,
    str(a.minutes))
 reach = set()
-for px in range(r.x, r.x1, 2):
-    a.on_mouse(cv2.EVENT_LBUTTONDOWN, r.cx, r.cy, 0, None)
-    a.on_mouse(cv2.EVENT_MOUSEMOVE, px, r.cy, 0, None)
-    a.on_mouse(cv2.EVENT_LBUTTONUP, px, r.cy, 0, None)
+for deg in range(-90, 91, 2):
+    t = np.radians(deg)
+    px = int(r.cx + np.sin(t) * r.w * 0.4)
+    py = int(r.y1 - np.cos(t) * r.w * 0.4)
+    a.on_mouse(cv2.EVENT_LBUTTONDOWN, r.cx, r.y + 4, 0, None)
+    a.on_mouse(cv2.EVENT_MOUSEMOVE, px, py, 0, None)
+    a.on_mouse(cv2.EVENT_LBUTTONUP, px, py, 0, None)
     reach.add(a.minutes)
 ok("every minute from 3 to 10 is reachable",
    reach == set(range(S.MIN_MINUTES, S.MAX_MINUTES + 1)),
@@ -330,8 +292,8 @@ ok("one round button and nothing else",
    sorted(a.zones.items) == ["open"], str(sorted(a.zones.items)))
 o = a.zones["open"]
 ok("it is a circle", o.w == o.h, f"{o.w}x{o.h}")
-ok("on the right, halfway down",
-   o.cx > a.w * 0.8 and abs(o.cy - a.h // 2) <= 8, f"{o.cx},{o.cy}")
+ok("in the top right corner",
+   o.cx > a.w * 0.8 and o.cy < a.h * 0.2, f"{o.cx},{o.cy}")
 tap_zone(a, "open")
 ok("it pauses the session", a.sess.paused)
 for k in ("volume", "resume", "again", "home", "quit"):
@@ -520,8 +482,7 @@ if a.mode == RUN:
     tap_zone(a, "home")
 ok("no files written", set(os.listdir(".")) == before,
    str(sorted(set(os.listdir(".")) - before)))
-for mod, name in ((sounds, "sounds"), (scenes_mod, "scenes"),
-                  (S, "session"), (audio_mod, "audio")):
+for mod, name in ((sounds, "sounds"), (S, "session"), (audio_mod, "audio")):
     bad_fn = [x for x in dir(mod)
               if "save" in x.lower() or "write" in x.lower()]
     ok(f"{name} cannot save anything", not bad_fn, str(bad_fn))

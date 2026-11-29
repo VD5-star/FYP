@@ -62,8 +62,7 @@ Frame frameFromRaster(Raster r) {
   return f;
 }
 
-Float32List resizePlane(
-    Float32List src, int sw, int sh, int dw, int dh) {
+Float32List resizePlane(Float32List src, int sw, int sh, int dw, int dh) {
   if (sw == dw && sh == dh) return src;
   final Float32List out = Float32List(dw * dh);
   final double fx = sw / dw;
@@ -125,8 +124,7 @@ Float32List areaPlane(Float32List src, int sw, int sh, int dw, int dh) {
   return out;
 }
 
-Float32List boxBlurPlane(
-    Float32List src, int w, int h, int kw, int kh) {
+Float32List boxBlurPlane(Float32List src, int w, int h, int kw, int kh) {
   final Float32List mid = Float32List(w * h);
   final int hx = kw ~/ 2;
   for (int y = 0; y < h; y++) {
@@ -216,8 +214,14 @@ void strokeRectF(Frame f, int x0, int y0, int x1, int y1, List<double> col) {
   }
 }
 
-void fillCircleF(Frame f, int cx, int cy, double r, List<double> col,
-    {int thickness = -1}) {
+void fillCircleF(
+  Frame f,
+  int cx,
+  int cy,
+  double r,
+  List<double> col, {
+  int thickness = -1,
+}) {
   final int rr = r.ceil() + (thickness > 0 ? thickness : 0);
   final double inner = thickness > 0 ? r - thickness : -1.0;
   for (int y = cy - rr; y <= cy + rr; y++) {
@@ -234,15 +238,23 @@ void fillCircleF(Frame f, int cx, int cy, double r, List<double> col,
   }
 }
 
-void fillEllipseF(Frame f, int cx, int cy, double ax, double ay,
-    double angleDeg, List<double> col,
-    {int thickness = -1}) {
+void fillEllipseF(
+  Frame f,
+  int cx,
+  int cy,
+  double ax,
+  double ay,
+  double angleDeg,
+  List<double> col, {
+  int thickness = -1,
+}) {
   final double a = angleDeg * math.pi / 180.0;
   final double ca = math.cos(a);
   final double sa = math.sin(a);
   final double rad = math.max(ax, ay) + (thickness > 0 ? thickness : 0) + 1;
-  final double band =
-      thickness > 0 ? thickness / math.max(2.0, math.min(ax, ay) * 2) : 0.0;
+  final double band = thickness > 0
+      ? thickness / math.max(2.0, math.min(ax, ay) * 2)
+      : 0.0;
   final int r = rad.ceil();
   for (int y = cy - r; y <= cy + r; y++) {
     if (y < 0 || y >= f.h) continue;
@@ -349,10 +361,8 @@ Raster resizeRaster(Raster src, int dw, int dh) {
       final int id = (y1 * src.w + x1) * 4;
       final int o = (y * dw + x) * 4;
       for (int c = 0; c < 3; c++) {
-        final double top =
-            src.rgba[ia + c] * (1 - wx) + src.rgba[ib + c] * wx;
-        final double bot =
-            src.rgba[ic + c] * (1 - wx) + src.rgba[id + c] * wx;
+        final double top = src.rgba[ia + c] * (1 - wx) + src.rgba[ib + c] * wx;
+        final double bot = src.rgba[ic + c] * (1 - wx) + src.rgba[id + c] * wx;
         out[o + c] = (top * (1 - wy) + bot * wy).round();
       }
       out[o + 3] = 255;

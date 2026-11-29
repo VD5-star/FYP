@@ -2,14 +2,9 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 
 class Points {
-  Points(this.count)
-      : xs = Float64List(count),
-        ys = Float64List(count);
+  Points(this.count) : xs = Float64List(count), ys = Float64List(count);
 
-  Points.of(Float64List x, Float64List y)
-      : xs = x,
-        ys = y,
-        count = x.length;
+  Points.of(Float64List x, Float64List y) : xs = x, ys = y, count = x.length;
 
   final int count;
   final Float64List xs;

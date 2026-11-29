@@ -26,9 +26,23 @@ const double baseSize = 0.42;
 const double minSizePx = 22.0;
 
 const double defaultLifetime = 1.5;
+
+const int maxSameSide = 2;
+const double spreadGap = 1.0;
+const int tierHigh = 0;
+const int tierMid = 1;
+const int tierLow = 2;
+
+int tierOf(double below) {
+  if (below < -0.5) return tierHigh;
+  if (below > 0.5) return tierLow;
+  return tierMid;
+}
+
 const double shrinkFloor = 0.35;
 
-const int bonusEvery = 5;
+const int bonusMin = 5;
+const int bonusMax = 10;
 const double bonusSeconds = 3.0;
 const double bonusSize = 1.25;
 
@@ -91,9 +105,14 @@ class EdgeFence {
   int get length => xs.length;
 }
 
-EdgeFence edgePoints(List<double> bodyX, List<double> bodyY, double torso,
-    double width, double height,
-    {double margin = 10.0}) {
+EdgeFence edgePoints(
+  List<double> bodyX,
+  List<double> bodyY,
+  double torso,
+  double width,
+  double height, {
+  double margin = 10.0,
+}) {
   if (bodyX.isEmpty || torso <= 1e-6) {
     return const EdgeFence(<double>[], <double>[]);
   }
@@ -146,8 +165,8 @@ class TargetSpawner {
     this.lifetime = defaultLifetime,
     this.bodyGap = defaultBodyGap,
     int? seed,
-  })  : _seed = seed,
-        _random = math.Random(seed);
+  }) : _seed = seed,
+       _random = math.Random(seed);
 
   final double lifetime;
   final double bodyGap;
@@ -157,10 +176,21 @@ class TargetSpawner {
   int rejected = 0;
   int relaxed = 0;
 
+  int _lastSide = 0;
+  int _sideRun = 0;
+  double? _lastX;
+  double? _lastY;
+  final List<int> _tiers = <int>[];
+
   void reset() {
     _random = math.Random(_seed);
     rejected = 0;
     relaxed = 0;
+    _lastSide = 0;
+    _sideRun = 0;
+    _lastX = null;
+    _lastY = null;
+    _tiers.clear();
   }
 
   List<Object> _bandFor(double gap) {
@@ -177,9 +207,17 @@ class TargetSpawner {
     return reachSide * (1 + dy) + reachDown * -dy;
   }
 
-  Target? spawn(double anchorX, double anchorY, double torso, double now,
-      double width, double height,
-      {List<double>? bodyX, List<double>? bodyY, bool bonusTarget = false}) {
+  Target? spawn(
+    double anchorX,
+    double anchorY,
+    double torso,
+    double now,
+    double width,
+    double height, {
+    List<double>? bodyX,
+    List<double>? bodyY,
+    bool bonusTarget = false,
+  }) {
     if (torso <= 1e-6 || !anchorX.isFinite || !anchorY.isFinite) return null;
 
     final double base = math.max(minSizePx, torso * baseSize * 0.5);
@@ -204,8 +242,13 @@ class TargetSpawner {
         avoidX = <double>[anchorX];
         avoidY = <double>[anchorY];
       } else {
-        final EdgeFence fence =
-            edgePoints(avoidX, avoidY, torso, width, height);
+        final EdgeFence fence = edgePoints(
+          avoidX,
+          avoidY,
+          torso,
+          width,
+          height,
+        );
         if (!fence.isEmpty) {
           avoidX = <double>[...avoidX, ...fence.xs];
           avoidY = <double>[...avoidY, ...fence.ys];
@@ -213,10 +256,13 @@ class TargetSpawner {
       }
     }
 
-    Target? best;
-    double bestGap = -1.0;
+    final int wantSide = _nextSide();
+    final int wantTier = _nextTier();
+    final double spread = spreadGap * torso;
+    final List<_Spot> spots = <_Spot>[];
+    _Spot? best;
 
-    for (int attempt = 0; attempt < 220; attempt++) {
+    for (int attempt = 0; attempt < 260; attempt++) {
       final double fraction = _random.nextDouble();
       final double angle = _random.nextDouble() * 2.0 * math.pi;
       final double dx = math.cos(angle);
@@ -236,43 +282,89 @@ class TargetSpawner {
         final double d = hypot(avoidX[i] - x, avoidY[i] - y);
         if (d < gap) gap = d;
       }
-      final double units = gap / torso;
-
+      final _Spot spot = _Spot(
+        x,
+        y,
+        gap,
+        x < anchorX ? -1 : 1,
+        tierOf((y - anchorY) / torso),
+        _lastX == null ? double.infinity : hypot(x - _lastX!, y - _lastY!),
+      );
       if (gap >= bodyGap * torso) {
-        final List<Object> b = _bandFor(units);
-        return Target(
-          x: x,
-          y: y,
-          radius: radius,
-          band: bonusTarget ? bonus : b[0] as String,
-          points: bonusTarget ? 0 : b[1] as int,
-          born: now,
-          lifetime: lifetime,
-        );
-      }
-
-      if (gap > bestGap) {
-        bestGap = gap;
-        final List<Object> b = _bandFor(units);
-        best = Target(
-          x: x,
-          y: y,
-          radius: radius,
-          band: bonusTarget ? bonus : b[0] as String,
-          points: bonusTarget ? 0 : b[1] as int,
-          born: now,
-          lifetime: lifetime,
-        );
+        spots.add(spot);
+      } else if (best == null || gap > best.gap) {
+        best = spot;
       }
     }
 
-    if (best != null && bestGap >= bodyGap * torso * 0.6) {
+    _Spot? pick;
+    for (final bool Function(_Spot s) rule in <bool Function(_Spot s)>[
+      (_Spot s) => s.side == wantSide && s.tier == wantTier && s.away >= spread,
+      (_Spot s) => s.tier == wantTier && s.away >= spread,
+      (_Spot s) => s.side == wantSide && s.away >= spread,
+      (_Spot s) => s.away >= spread,
+      (_Spot s) => true,
+    ]) {
+      for (final _Spot s in spots) {
+        if (rule(s)) {
+          pick = s;
+          break;
+        }
+      }
+      if (pick != null) break;
+    }
+
+    if (pick == null && best != null && best.gap >= bodyGap * torso * 0.6) {
       relaxed += 1;
-      best.born = now;
-      return best;
+      pick = best;
     }
 
-    rejected += 1;
-    return null;
+    if (pick == null) {
+      rejected += 1;
+      return null;
+    }
+
+    _remember(pick);
+    final List<Object> b = _bandFor(pick.gap / torso);
+    return Target(
+      x: pick.x,
+      y: pick.y,
+      radius: radius,
+      band: bonusTarget ? bonus : b[0] as String,
+      points: bonusTarget ? 0 : b[1] as int,
+      born: now,
+      lifetime: lifetime,
+    );
   }
+
+  int _nextSide() {
+    if (_sideRun >= maxSameSide) return -_lastSide;
+    return _random.nextBool() ? 1 : -1;
+  }
+
+  int _nextTier() {
+    if (_tiers.isEmpty) {
+      _tiers.addAll(<int>[tierHigh, tierMid, tierLow]);
+      _tiers.shuffle(_random);
+    }
+    return _tiers.removeLast();
+  }
+
+  void _remember(_Spot s) {
+    _sideRun = s.side == _lastSide ? _sideRun + 1 : 1;
+    _lastSide = s.side;
+    _lastX = s.x;
+    _lastY = s.y;
+  }
+}
+
+class _Spot {
+  _Spot(this.x, this.y, this.gap, this.side, this.tier, this.away);
+
+  final double x;
+  final double y;
+  final double gap;
+  final int side;
+  final int tier;
+  final double away;
 }

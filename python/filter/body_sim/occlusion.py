@@ -20,7 +20,6 @@ EDGE_MARGIN = 0.002
 
 @dataclass
 class LandmarkState:
-    """What is currently known about one landmark."""
 
     position: np.ndarray
     confidence: float
@@ -32,13 +31,11 @@ class LandmarkState:
 
     @property
     def trusted(self) -> bool:
-        """Whether this landmark has been seen enough to be worth holding."""
         return self.observations >= FRAMES_BEFORE_TRUSTED
 
 
 @dataclass
 class OcclusionReport:
-    """One frame's worth of decisions about every landmark."""
 
     points: np.ndarray
     confidence: np.ndarray
@@ -50,24 +47,15 @@ class OcclusionReport:
         return bool(self.inferred.any())
 
     def usable(self, index: int) -> bool:
-        """Whether a measurement may depend on this landmark."""
         return (not self.discarded[index]
                 and self.confidence[index] >= 0.5)
 
     def drawable(self, index: int) -> bool:
-        """Whether this landmark may be drawn at all."""
         return not self.discarded[index]
 
 
 def outside_frame(point: np.ndarray, width: int, height: int,
                   margin: float = EDGE_MARGIN) -> bool:
-    """Whether a landmark sits outside the image.
-
-    The only reliable out-of-frame test available. Both of the model's
-    confidence scores were measured to stay high for landmarks well outside the
-    picture - `visibility` at 0.82 and `presence` at 0.73-0.99 - so geometry is
-    all there is.
-    """
     if not np.all(np.isfinite(point)):
         return True
     mx = width * margin
@@ -77,13 +65,6 @@ def outside_frame(point: np.ndarray, width: int, height: int,
 
 
 class OcclusionTracker:
-    """Decides, per landmark, whether to believe, hold, or discard.
-
-    Deliberately not a filter. It does not smooth, average or predict; it only
-    decides whether this frame's position is believable and substitutes the last
-    believable one when it is not - and refuses entirely when there is nothing
-    honest to substitute.
-    """
 
     def __init__(self, bone_tolerance: float = BONE_TOLERANCE,
                  teleport_rate: float = TELEPORT_RATE,
@@ -99,7 +80,6 @@ class OcclusionTracker:
     def update(self, points: np.ndarray, visibility: np.ndarray,
                model: BodyModel, timestamp: float,
                frame_width: int, frame_height: int) -> OcclusionReport:
-        """Decide, for every landmark, what may be done with it."""
         count = len(points)
         out = points.copy().astype(np.float64)
         conf = visibility.copy().astype(np.float64)
@@ -186,11 +166,6 @@ class OcclusionTracker:
     def _suspect_landmarks(self, points: np.ndarray, visibility: np.ndarray,
                            model: BodyModel, torso: float,
                            dt: float) -> set[int]:
-        """Landmarks whose position is not believable this frame.
-
-        Independent of the model's own confidence, which is the point: the
-        measured failure had a wrist 149 px out of place at 0.97.
-        """
         suspect: set[int] = set()
         if torso < 1e-6 or not np.isfinite(torso):
             return suspect

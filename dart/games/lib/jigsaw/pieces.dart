@@ -39,8 +39,14 @@ const List<List<List<double>>> _tabPath = <List<List<double>>>[
   ],
 ];
 
-void _cubic(List<double> out, List<double> p0, List<double> c1,
-    List<double> c2, List<double> p3, int steps) {
+void _cubic(
+  List<double> out,
+  List<double> p0,
+  List<double> c1,
+  List<double> c2,
+  List<double> p3,
+  int steps,
+) {
   for (int i = 0; i < steps; i++) {
     final double t = i / steps;
     final double u = 1.0 - t;
@@ -115,8 +121,14 @@ class _Lcg {
   double unit() => (next() >> 7) / 16777216.0;
 }
 
-Cut makeCut(int rows, int cols, int width, int height,
-    {String style = styleInterlock, int? seed}) {
+Cut makeCut(
+  int rows,
+  int cols,
+  int width,
+  int height, {
+  String style = styleInterlock,
+  int? seed,
+}) {
   final _Lcg rng = _Lcg(seed ?? 1);
   final Int8List horizontal = Int8List((rows + 1) * cols);
   final Int8List vertical = Int8List(rows * (cols + 1));
@@ -132,8 +144,7 @@ Cut makeCut(int rows, int cols, int width, int height,
       }
     }
   }
-  final double amp =
-      math.min(width / cols, height / rows) * tabRatio;
+  final double amp = math.min(width / cols, height / rows) * tabRatio;
   return Cut(
     rows: rows,
     cols: cols,
@@ -248,8 +259,8 @@ class Piece {
     required this.alpha,
     required this.homeX,
     required this.homeY,
-  })  : x = homeX,
-        y = homeY;
+  }) : x = homeX,
+       y = homeY;
 
   final int row;
   final int col;
@@ -260,14 +271,17 @@ class Piece {
 
   int x;
   int y;
+  double s = 1.0;
   bool placed = false;
 
   int get w => sprite.w;
   int get h => sprite.h;
+  double get shownW => w * s;
+  double get shownH => h * s;
 
   bool hits(num px, num py) {
-    final int lx = (px - x).floor();
-    final int ly = (py - y).floor();
+    final int lx = ((px - x) / s).floor();
+    final int ly = ((py - y) / s).floor();
     if (lx < 0 || ly < 0 || lx >= w || ly >= h) return false;
     return alpha[ly * w + lx] > 96;
   }
@@ -333,14 +347,16 @@ List<Piece> cutImage(Raster image, Cut cut) {
       }
 
       final Raster sprite = cropRaster(padded, x0, y0, pw, ph);
-      out.add(Piece(
-        row: r,
-        col: c,
-        sprite: sprite,
-        alpha: mask,
-        homeX: x0 - pad,
-        homeY: y0 - pad,
-      ));
+      out.add(
+        Piece(
+          row: r,
+          col: c,
+          sprite: sprite,
+          alpha: mask,
+          homeX: x0 - pad,
+          homeY: y0 - pad,
+        ),
+      );
     }
   }
   return out;

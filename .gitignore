@@ -22,3 +22,8 @@ python/filter/mood_engine/data/*.db-wal
 .gradle/
 **/.gradle/
 null
+library/jdk/
+library/android-sdk/
+library/avd/
+local.properties
+GeneratedPluginRegistrant.*

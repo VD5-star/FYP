@@ -54,6 +54,7 @@ class Board {
     required this.originX,
     required this.originY,
     required this.tray,
+    this.trayScale = 1.0,
   });
 
   final Cut cut;
@@ -61,6 +62,7 @@ class Board {
   final int originX;
   final int originY;
   final Tray tray;
+  final double trayScale;
 
   List<int> order = <int>[];
   int? held;
@@ -79,35 +81,96 @@ class Board {
   int targetX(Piece p) => originX + p.homeX;
   int targetY(Piece p) => originY + p.homeY;
 
+  bool inTray(num x, num y) =>
+      x >= tray.x && x < tray.x + tray.w && y >= tray.y && y < tray.y + tray.h;
+
+  void _lay(List<Piece> loose, _Rand rng) {
+    if (loose.isEmpty) return;
+    int mw = 1;
+    int mh = 1;
+    for (final Piece p in loose) {
+      mw = math.max(mw, p.w);
+      mh = math.max(mh, p.h);
+    }
+    final double pw = mw * trayScale;
+    final double ph = mh * trayScale;
+    final int cols = math.max(1, (tray.w / (pw * 0.92)).floor());
+    final int rows = (loose.length / cols).ceil();
+    final double sx = cols > 1 ? (tray.w - pw) / (cols - 1) : 0.0;
+    final double sy = rows > 1 ? math.min(ph, (tray.h - ph) / (rows - 1)) : 0.0;
+    final double used = sy * (rows - 1) + ph;
+    final double y0 = tray.y + math.max(0.0, (tray.h - used) / 2);
+    final List<int> slots = List<int>.generate(loose.length, (int i) => i);
+    rng.shuffle(slots);
+    for (int i = 0; i < loose.length; i++) {
+      final Piece p = loose[i];
+      final int slot = slots[i];
+      final int c = slot % cols;
+      final int r = slot ~/ cols;
+      final double jx = sx * 0.12 * ((rng.range(0, 200) - 100) / 100.0);
+      final double jy = sy * 0.12 * ((rng.range(0, 200) - 100) / 100.0);
+      p.s = trayScale;
+      final double x = tray.x + c * sx + jx + (pw - p.shownW) / 2;
+      final double y = y0 + r * sy + jy + (ph - p.shownH) / 2;
+      p.x = x
+          .clamp(
+            tray.x.toDouble(),
+            math.max(tray.x.toDouble(), tray.x + tray.w - p.shownW),
+          )
+          .round();
+      p.y = y
+          .clamp(
+            tray.y.toDouble(),
+            math.max(tray.y.toDouble(), tray.y + tray.h - p.shownH),
+          )
+          .round();
+    }
+  }
+
+  Board moved(int ox, int oy, Tray to, double scale, {int? seed}) {
+    final Board b = Board(
+      cut: cut,
+      pieces: pieces,
+      originX: ox,
+      originY: oy,
+      tray: to,
+      trayScale: scale,
+    );
+    b.order = List<int>.of(order);
+    b.settled.addAll(settled);
+    b.moves = moves;
+    b.lastMove = lastMove;
+    b.gaps.addAll(gaps);
+    for (final Piece p in pieces) {
+      if (!p.placed) continue;
+      p.x = b.targetX(p);
+      p.y = b.targetY(p);
+      p.s = 1.0;
+    }
+    b._lay(pieces.where((Piece p) => !p.placed).toList(), _Rand(seed ?? 1));
+    return b;
+  }
+
   void scatter({int? seed}) {
     final _Rand rng = _Rand(seed ?? 1);
     for (final Piece p in pieces) {
-      p.x = rng.range(tray.x, math.max(tray.x, tray.x + tray.w - p.w));
-      p.y = rng.range(tray.y, math.max(tray.y, tray.y + tray.h - p.h));
       p.placed = false;
     }
+    _lay(pieces, rng);
     order = List<int>.generate(pieces.length, (int i) => i);
     rng.shuffle(order);
   }
 
   int reshuffle({int? seed}) {
     final _Rand rng = _Rand(seed ?? 1);
-    int moved = 0;
     held = null;
-    for (final Piece p in pieces) {
-      if (p.placed) continue;
-      p.x = rng.range(tray.x, math.max(tray.x, tray.x + tray.w - p.w));
-      p.y = rng.range(tray.y, math.max(tray.y, tray.y + tray.h - p.h));
-      moved++;
-    }
-    final List<int> loose =
-        order.where((int i) => !pieces[i].placed).toList();
-    rng.shuffle(loose);
+    final List<Piece> loose = pieces.where((Piece p) => !p.placed).toList();
+    _lay(loose, rng);
+    final List<int> idx = order.where((int i) => !pieces[i].placed).toList();
+    rng.shuffle(idx);
     int k = 0;
-    order = order
-        .map((int i) => pieces[i].placed ? i : loose[k++])
-        .toList();
-    return moved;
+    order = order.map((int i) => pieces[i].placed ? i : idx[k++]).toList();
+    return loose.length;
   }
 
   bool pick(num x, num y) {
@@ -117,8 +180,11 @@ class Board {
       if (p.placed) continue;
       if (p.hits(x, y)) {
         held = idx;
-        grabX = (x - p.x).round();
-        grabY = (y - p.y).round();
+        grabX = ((x - p.x) / p.s).round();
+        grabY = ((y - p.y) / p.s).round();
+        p.s = 1.0;
+        p.x = (x - grabX).round();
+        p.y = (y - grabY).round();
         order.removeAt(i);
         order.add(idx);
         return true;
@@ -151,9 +217,17 @@ class Board {
       p.x = targetX(p);
       p.y = targetY(p);
       p.placed = true;
+      p.s = 1.0;
       settled.add(Placement(p, t));
       order.remove(h);
       return true;
+    }
+    final double cx = p.x + p.w / 2;
+    final double cy = p.y + p.h / 2;
+    if (inTray(cx, cy) && trayScale < 1.0) {
+      p.s = trayScale;
+      p.x = (cx - p.shownW / 2).round();
+      p.y = (cy - p.shownH / 2).round();
     }
     return false;
   }
@@ -166,8 +240,7 @@ class Board {
   }
 }
 
-double _clock() =>
-    DateTime.now().microsecondsSinceEpoch / 1000000.0;
+double _clock() => DateTime.now().microsecondsSinceEpoch / 1000000.0;
 
 Board buildBoard(
   Raster image,
@@ -178,9 +251,16 @@ Board buildBoard(
   Tray tray, {
   String style = styleInterlock,
   int? seed,
+  double trayScale = 1.0,
 }) {
-  final Cut cut =
-      makeCut(rows, cols, image.w, image.h, style: style, seed: seed);
+  final Cut cut = makeCut(
+    rows,
+    cols,
+    image.w,
+    image.h,
+    style: style,
+    seed: seed,
+  );
   final List<Piece> ps = cutImage(image, cut);
   final Board b = Board(
     cut: cut,
@@ -188,7 +268,17 @@ Board buildBoard(
     originX: originX,
     originY: originY,
     tray: tray,
+    trayScale: trayScale,
   );
   b.scatter(seed: seed);
   return b;
+}
+
+double fitTrayScale(Tray tray, int count, int pieceW, int pieceH) {
+  for (double s = 1.0; s > 0.3; s -= 0.04) {
+    final int cols = (tray.w / (pieceW * s * 0.92)).floor();
+    final int rows = (tray.h / (pieceH * s * 0.78)).floor();
+    if (cols * rows >= count) return s;
+  }
+  return 0.3;
 }

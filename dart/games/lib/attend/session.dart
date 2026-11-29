@@ -8,8 +8,8 @@ const String stageDivide = 'divide';
 const String stageSettle = 'settle';
 const String stageOver = 'over';
 
-const int minMinutes = 3;
-const int maxMinutes = 10;
+const int minMinutes = 1;
+const int maxMinutes = 9;
 const int defaultMinutes = 5;
 
 const double settleFrac = 0.06;
@@ -31,10 +31,11 @@ class ShapeBand {
 }
 
 const List<ShapeBand> shapes = <ShapeBand>[
+  ShapeBand(2, 'brief', 'a quick hello to each sound'),
   ShapeBand(4, 'light', 'a short pass, one look at each sound'),
   ShapeBand(6, 'steady', 'long enough to settle into it'),
   ShapeBand(8, 'full', 'every sound gets real time'),
-  ShapeBand(10, 'deep', 'a long hold at the end'),
+  ShapeBand(9, 'deep', 'a long hold at the end'),
 ];
 
 int clampMinutes(int m) => math.min(maxMinutes, math.max(minMinutes, m));
@@ -81,7 +82,7 @@ class _Rand {
 
 class Session {
   Session({int minutes = defaultMinutes, this.seed})
-      : minutes = clampMinutes(minutes) {
+    : minutes = clampMinutes(minutes) {
     build();
   }
 
@@ -99,15 +100,16 @@ class Session {
     final _Rand rng = _Rand(seed);
     final List<String> names = List<String>.from(soundNames);
 
-    final double settle =
-        math.min(settleMax, math.max(settleMin, total * settleFrac));
+    final double settle = math.min(
+      settleMax,
+      math.max(settleMin, total * settleFrac),
+    );
     final double divide = total * divideFrac;
     final double focusAll = total * focusFrac;
     final double focusHold = focusAll / names.length;
 
     final double moving = total - settle - divide - focusAll;
-    final int switches =
-        math.max(minSwitches, (moving / switchHold).round());
+    final int switches = math.max(minSwitches, (moving / switchHold).round());
     final double swHold = moving / switches;
 
     final List<Step> out = <Step>[];
@@ -119,8 +121,9 @@ class Session {
 
     String? last = out.isEmpty ? null : out.last.target;
     for (int i = 0; i < switches; i++) {
-      final List<String> choices =
-          names.where((String n) => n != last).toList();
+      final List<String> choices = names
+          .where((String n) => n != last)
+          .toList();
       final String n = choices[rng.nextInt(choices.length)];
       out.add(Step(stageSwitch, n, swHold));
       last = n;
@@ -186,13 +189,13 @@ class Session {
   Map<String, double> gains() {
     final Step? s = step;
     return <String, double>{
-      for (final String n in soundNames) n: s == null ? 0.0 : 1.0
+      for (final String n in soundNames) n: s == null ? 0.0 : 1.0,
     };
   }
 
   Map<String, double> sceneWeights() {
     final Map<String, double> out = <String, double>{
-      for (final String n in soundNames) n: 0.0
+      for (final String n in soundNames) n: 0.0,
     };
     final Step? s = step;
     if (s == null) return out;
@@ -210,8 +213,7 @@ class Session {
         break;
       }
     }
-    final double t =
-        crossfade > 0 ? math.min(1.0, elapsed / crossfade) : 1.0;
+    final double t = crossfade > 0 ? math.min(1.0, elapsed / crossfade) : 1.0;
     final String? cur = s.target;
     if (prev != null && prev != cur && t < 1.0) {
       out[prev] = 1.0 - t;

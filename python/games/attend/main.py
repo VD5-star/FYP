@@ -1,22 +1,16 @@
 from __future__ import annotations
 import argparse
-import threading
 import time
 import cv2
 import numpy as np
 import audio as audio_mod
 import draw
-import scenes as scenes_mod
 import session as S
-import sounds
 from session import Session
 from ui import Rect, Zones
 WINDOW = "attend"
 TAP_SLOP = 8
-CORNER_PAD = 22
 OVER_FADE = 1.4
-STOP_R = 34
-STOP_PAD = 26
 MENU = "menu"
 RUN = "run"
 OVER = "over"
@@ -34,7 +28,6 @@ class App:
         self.zones = Zones()
         self.mode = MENU
         self.sess: Session | None = None
-        self.scenes: dict = {}
         self.over_at = 0.0
         self.press: tuple[int, int] | None = None
         self.press_key: str | None = None
@@ -43,75 +36,36 @@ class App:
         self.prev_mode = MENU
         self.dragging = False
         self.quitting = False
-        self._lock = threading.Lock()
-        self._scene_thread = threading.Thread(target=self._build_scenes,
-                                              daemon=True)
-        self._scene_thread.start()
         self.menu_zones()
-    def _build_scenes(self) -> None:
-        built = scenes_mod.render_all(self.w, self.h)
-        with self._lock:
-            self.scenes = built
     @property
     def ready(self) -> bool:
-        with self._lock:
-            have = len(self.scenes) == len(sounds.NAMES)
-        if self.audio is None:
-            return have
-        return have and self.audio.ready.is_set()
+        return self.audio is None or self.audio.ready.is_set()
     def wait_ready(self, timeout: float = 60.0) -> bool:
-        self._scene_thread.join(timeout)
         if self.audio is not None:
             self.audio.wait(timeout)
         return self.ready
     def menu_zones(self) -> None:
         z = self.zones
         z.clear()
-        sw = min(460, self.w - 120)
-        y = int(self.h * 0.42)
-        z.add("minutes", Rect((self.w - sw) // 2, y, sw, 56))
-        z.add("begin", Rect((self.w - 220) // 2, y + 128, 220, 62))
-        z.add("settings", Rect(self.w - 158, 28, 130, 46))
+        lay = draw.menu_layout(self.w, self.h)
+        for k in ("minutes", "begin", "settings"):
+            z.add(k, lay[k])
     def run_zones(self) -> None:
         z = self.zones
         z.clear()
-        z.add("open", Rect(self.w - STOP_PAD - STOP_R * 2,
-                           self.h // 2 - STOP_R, STOP_R * 2, STOP_R * 2))
+        z.add("open", Rect(self.w - 12 - 48, 8, 48, 48))
     def pause_zones(self) -> None:
-        z = self.zones
-        z.clear()
-        pw = min(440, self.w - 80)
-        ph = 286
-        px = (self.w - pw) // 2
-        py = (self.h - ph) // 2
-        z.add("panel", Rect(px, py, pw, ph))
-        pad = 28
-        gap = 14
-        bw = (pw - pad * 2 - gap) // 2
-        bh = 52
-        x0 = px + pad
-        x1 = x0 + bw + gap
-        z.add("volume", Rect(x0, py + 56, pw - pad * 2, 52))
-        y = py + 138
-        z.add("resume", Rect(x0, y, bw, bh))
-        z.add("again", Rect(x1, y, bw, bh))
-        z.add("home", Rect(x0, y + bh + gap, bw, bh))
-        z.add("quit", Rect(x1, y + bh + gap, bw, bh))
+        self._fill(draw.pause_layout(self.w, self.h))
     def settings_zones(self) -> None:
-        z = self.zones
-        z.clear()
-        pw = min(520, self.w - 80)
-        ph = 260
-        px = (self.w - pw) // 2
-        py = (self.h - ph) // 2
-        z.add("panel", Rect(px, py, pw, ph))
-        z.add("volume", Rect(px + 30, py + 112, pw - 60, 56))
-        z.add("close", Rect(self.w // 2 - 85, py + ph - 76, 170, 54))
+        self._fill(draw.settings_layout(self.w, self.h))
     def over_zones(self) -> None:
+        lay = draw.over_layout(self.w, self.h)
+        self._fill({k: lay[k] for k in ("again", "stop")})
+    def _fill(self, rects: dict) -> None:
         z = self.zones
         z.clear()
-        z.add("again", Rect(self.w // 2 - 190, self.h // 2 + 30, 170, 56))
-        z.add("stop", Rect(self.w // 2 + 20, self.h // 2 + 30, 170, 56))
+        for k, r in rects.items():
+            z.add(k, r)
     def sound_name(self) -> str:
         if self.audio is None or self.audio.failed:
             return "no sound"
@@ -167,11 +121,12 @@ class App:
     def paused(self) -> bool:
         return self.mode == RUN and self.sess is not None \
             and self.sess.paused
-    def set_minutes(self, x: int) -> None:
+    def set_minutes(self, x: int, y: int) -> None:
         if "minutes" not in self.zones:
             return
-        self.minutes = draw.slider_value(self.zones["minutes"], x,
-                                         S.MIN_MINUTES, S.MAX_MINUTES)
+        m = draw.dial_pick(self.zones["minutes"], x, y)
+        if m is not None:
+            self.minutes = m
     def set_volume(self, x: int) -> None:
         if self.audio is None or "volume" not in self.zones:
             return
@@ -218,18 +173,18 @@ class App:
                 self.set_volume(x)
             elif self.mode == MENU and self.press_key == "minutes":
                 self.dragging = "minutes"
-                self.set_minutes(x)
+                self.set_minutes(x, y)
         elif event == cv2.EVENT_MOUSEMOVE:
             if self.dragging == "volume":
                 self.set_volume(x)
             elif self.dragging == "minutes":
-                self.set_minutes(x)
+                self.set_minutes(x, y)
         elif event == cv2.EVENT_LBUTTONUP:
             if self.dragging:
                 if self.dragging == "volume":
                     self.set_volume(x)
                 else:
-                    self.set_minutes(x)
+                    self.set_minutes(x, y)
                 self.dragging = False
                 self.press = None
                 self.press_key = None
@@ -247,22 +202,20 @@ class App:
         now = time.monotonic() if now is None else now
         dt = max(0.0, min(0.25, now - self.last_t))
         self.last_t = now
-        with self._lock:
-            sc = self.scenes
         if self.mode == SETTINGS:
             vol = self.audio.volume if self.audio is not None else 0
             mute = self.audio is None or self.audio.failed or vol <= 0
             draw.draw_settings(self.canvas, self.zones, vol, mute)
             return
         if self.mode == MENU:
-            draw.draw_menu(self.canvas, sc, self.minutes, self.zones,
-                           self.sound_name(), self.ready)
+            draw.draw_menu(self.canvas, self.minutes, self.zones,
+                           self.sound_name(), self.ready, now)
             return
         if self.sess is None:
             self.to_menu()
             return
         self.sess.advance(dt)
-        draw.draw_session(self.canvas, self.sess, sc, self.zones)
+        draw.draw_session(self.canvas, self.sess, self.zones)
         if self.mode == RUN and "panel" in self.zones:
             vol = self.audio.volume if self.audio is not None else 0
             mute = self.audio is None or self.audio.failed or vol <= 0
@@ -275,7 +228,7 @@ class App:
                 self.silence()
                 self.over_zones()
             a = min(1.0, (now - self.over_at) / OVER_FADE)
-            draw.draw_over(self.canvas, sc, self.zones, a)
+            draw.draw_over(self.canvas, self.zones, a)
     def run(self) -> None:
         cv2.namedWindow(WINDOW, cv2.WINDOW_AUTOSIZE)
         cv2.setMouseCallback(WINDOW, self.on_mouse)

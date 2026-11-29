@@ -26,7 +26,6 @@ def check(condition: bool, message: str) -> None:
 
 def squat_angles(depth: float, cycles: int = 5, frames: int = 36,
                  noise: float = 0.0, seed: int = 0):
-    """Yields (angle, timestamp) for a smooth squat cycle."""
     rng = np.random.default_rng(seed)
     t = 0.0
     for _ in range(cycles):
@@ -39,19 +38,6 @@ def squat_angles(depth: float, cycles: int = 5, frames: int = 36,
             t += 1 / 30
 
 def test_counts_without_any_calibration() -> None:
-    """The headline claim, and the reason this was built.
-
-    Measured against the threshold counter on the same movement, with no
-    calibration for either:
-
-        user bottoming at 71 deg    threshold 5/5   velocity 5/5
-        user bottoming at 115 deg   threshold 0/5   velocity 5/5
-        user bottoming at 138 deg   threshold 0/5   velocity 5/5
-
-    A position threshold has to know what the user's range means. A velocity
-    reversal asks only "did they turn around", which is the same question for
-    everyone.
-    """
     for depth, label in ((0.95, 'deep'), (0.70, 'moderate'), (0.55, 'shallow')):
         counter = VelocityRepCounter()
         for angle, t in squat_angles(depth):
@@ -62,7 +48,6 @@ def test_counts_without_any_calibration() -> None:
 
 
 def test_threshold_counter_needs_calibration_where_this_does_not() -> None:
-    """Pins the comparison, so a regression in either is visible."""
     threshold = m.RepCounter(m.SQUAT)
     velocity = VelocityRepCounter()
     for angle, t in squat_angles(0.70):
@@ -77,13 +62,6 @@ def test_threshold_counter_needs_calibration_where_this_does_not() -> None:
 
 
 def test_no_phantom_reps_when_still() -> None:
-    """A defect this caught: the first reversal had nothing to measure against.
-
-    `travelled` was left at zero when there was no previous reversal, so the
-    minimum-travel check was skipped and the first reversal was always
-    accepted. A person standing perfectly still scored exactly one phantom
-    repetition in every condition - the signature of a fixed off-by-one.
-    """
     for noise in (3.0, 6.0, 10.0, 15.0):
         rng = np.random.default_rng(1)
         counter = VelocityRepCounter()
@@ -99,11 +77,6 @@ def test_no_phantom_reps_when_still() -> None:
 
 
 def test_everyday_movement_counts_nothing() -> None:
-    """False positives matter more than misses.
-
-    A missed repetition is a nuisance; a phantom one means reporting movement
-    the user did not make.
-    """
     cases = {
         'walking in place':
             lambda i: 0.25 + 0.12 * math.sin(2 * math.pi * i / 20),
@@ -126,13 +99,6 @@ def test_everyday_movement_counts_nothing() -> None:
 
 
 def test_resting_end_is_inferred_not_assumed() -> None:
-    """A squat starts extended, a pull-up starts flexed.
-
-    The detector reads which from the direction of first movement, so it needs
-    no per-exercise configuration. An earlier version waited for a full
-    reversal to learn this and lost the first repetition as a result - five
-    squats scored four.
-    """
     descending = VelocityRepCounter()
     for angle, t in squat_angles(0.95, cycles=3):
         descending.update(angle, t)
@@ -161,20 +127,6 @@ def test_missing_angle_does_not_fabricate_movement() -> None:
 
 
 def test_a_single_nan_does_not_silently_stop_counting() -> None:
-    """The defect this pins, found by auditing degenerate input.
-
-    An EMA poisoned with NaN stays NaN for ever, because
-    ``NaN + alpha * (x - NaN)`` is NaN. Every later sign comparison against it
-    is False, so no direction is ever established and **the counter silently
-    stops counting**.
-
-    Measured before the fix: one NaN landmark mid-session took counting from 7
-    to 4 out of 7, and the three lost repetitions were every one that followed.
-    Silent failure, which is worse than raising.
-
-    NaN reaches the counter from real sources - a landmark placed exactly at a
-    joint centre gives a zero-length vector.
-    """
     for nan_frame in (18, 40, 55):
         counter = VelocityRepCounter()
         for i in range(108):
@@ -187,22 +139,6 @@ def test_a_single_nan_does_not_silently_stop_counting() -> None:
 
 
 def test_a_nan_landmark_does_not_poison_the_session() -> None:
-    """End to end: one bad landmark must not cost every *later* repetition.
-
-
-    Seven repetitions are performed; one of them has a NaN wrist throughout.
-
-    The repetition containing the fault is **correctly not counted**: the
-    reliability gates see a landmark that has vanished and refuse those frames,
-    which is exactly their job. Declining is a first-class outcome here.
-
-    What must not happen is the *silent* failure this test was written for -
-    before the fix, the NaN poisoned the velocity filter permanently and every
-    one of the three repetitions that followed was lost too, giving four.
-
-    So six is correct and seven would be wrong: it would mean the engine had
-    measured a repetition through a frame where it could not see the body.
-    """
     session = m.MovementSession()
     t = 0.0
 
@@ -232,7 +168,6 @@ def test_a_nan_landmark_does_not_poison_the_session() -> None:
 
 
 def test_degenerate_input_does_not_raise() -> None:
-    """Every entry point must survive nonsense rather than crash a session."""
     cases = {
         'all zeros': (np.zeros((33, 2)), np.ones(33)),
         'all NaN': (np.full((33, 2), np.nan), np.ones(33)),
@@ -248,15 +183,13 @@ def test_degenerate_input_does_not_raise() -> None:
             m.viewpoint_offset_degrees(pts, vis)
             A.all_angles(pts, vis)
             m.MovementSession().update(pts, vis, None, 0.0)
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             check(False, f'{label} raised {type(exc).__name__}: {exc}')
         else:
             check(True, '')
 
 
 def test_gap_in_the_stream_does_not_fabricate_velocity() -> None:
-    """Frames either side of a gap are not adjacent, so their difference is
-    not a velocity."""
     velocity = rel.SignedVelocity()
     velocity.update(170.0, 0.0)
     velocity.update(169.0, 1 / 30)
@@ -265,12 +198,6 @@ def test_gap_in_the_stream_does_not_fabricate_velocity() -> None:
           f'a 500ms gap produced a velocity of {rate}')
 
 def test_bone_length_catches_a_snapped_landmark() -> None:
-    """The failure velocity gating misses.
-
-    When a knee landmark snaps onto the other leg the jump may be small - the
-    legs are close together - but the thigh segment changes length immediately
-    and unmistakably.
-    """
     monitor = rel.BoneLengthMonitor()
     pts, vis = make_pose()
     torso = m.torso_length(pts, vis)
@@ -287,12 +214,6 @@ def test_bone_length_catches_a_snapped_landmark() -> None:
 
 
 def test_bone_length_tolerates_normal_movement() -> None:
-    """Foreshortening is correct behaviour, not a fault.
-
-    A limb pointing toward the camera projects shorter, which is why the
-    tolerance is generous and the reference is a running median rather than a
-    single calibration frame.
-    """
     monitor = rel.BoneLengthMonitor()
     false_alarms = 0
     t = 0.0
@@ -327,14 +248,6 @@ def test_velocity_gate_catches_a_teleport() -> None:
 
 
 def test_reliability_reacts_faster_than_the_visibility_score() -> None:
-    """The measured justification for this whole module.
-
-    MediaPipe smooths visibility with `alpha: 0.1` - confirmed by reading
-    pose_landmark_filtering.pbtxt. An EMA with that coefficient takes 7 frames
-    (233 ms) to fall halfway and 22 frames (733 ms) to fall 90% of the way.
-
-    These checks compare consecutive frames, so they react in one.
-    """
     alpha = 0.1
     value = 1.0
     frames_to_halfway = 0
@@ -358,10 +271,6 @@ def test_reliability_reacts_faster_than_the_visibility_score() -> None:
 
 
 def test_3d_angle_matches_2d_when_facing_the_camera() -> None:
-    """Neither is ground truth; their agreement is the signal.
-
-    Square to the camera there is no foreshortening, so they should agree.
-    """
     world = np.zeros((33, 3))
     world[IDX['leftHip']] = (0.0, 0.0, 0.0)
     world[IDX['leftKnee']] = (0.0, 0.4, 0.0)
@@ -386,7 +295,6 @@ def test_disagreement_flags_a_foreshortened_limb() -> None:
 
 
 def test_velocity_is_scale_free() -> None:
-    """Torso-relative speed means one threshold works at any distance."""
     speeds = []
     for scale in (0.6, 1.0, 1.6):
         tracker = rel.VelocityTracker()
@@ -409,7 +317,7 @@ def main() -> int:
     for test in tests:
         try:
             test()
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             _failures.append(f'{test.__name__} raised {exc!r}')
 
     print(f'\n  {_passes} checks passed, {len(_failures)} failed')

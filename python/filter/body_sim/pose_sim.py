@@ -16,7 +16,7 @@ from mediapipe.tasks import python as mp_python
 from mediapipe.tasks.python import vision
 
 MODEL_VARIANT = "lite"
-MODEL_PATH = (Path(__file__).parent / "models"
+MODEL_PATH = (Path(__file__).resolve().parents[3] / "fit" / "models" / "pose"
               / f"pose_landmarker_{MODEL_VARIANT}.task")
 
 LANDMARK_NAMES = [
@@ -86,19 +86,6 @@ VISIBILITY_THRESHOLD = 0.5
 
 
 class OneEuro:
-    """One-Euro filter for a single scalar.
-
-    Pose landmarks jitter by a few pixels even on a motionless subject, and that
-    jitter is indistinguishable from small real movement. A fixed low-pass
-    filter forces an unwinnable choice: smooth enough to kill the jitter and
-    fast motion visibly lags; fast enough to track motion and the skeleton
-    shivers when still.
-
-    This adapts its cutoff to the observed speed, so it is heavy when slow and
-    nearly transparent when fast.
-
-    Casiez, Roussel and Vogel, *1 Euro Filter*, CHI 2012.
-    """
 
     def __init__(self, min_cutoff: float = 1.2, beta: float = 0.02,
                  d_cutoff: float = 1.0) -> None:
@@ -143,33 +130,6 @@ class OneEuro:
 
 @dataclass
 class PoseSmoother:
-    """Smooths the drawn skeleton without inventing motion.
-
-    Deliberately does *not* interpolate between detections. Interpolated
-    positions are fabricated data, and this overlay is the only view anyone has
-    of what the tracker really sees. If detection is slow the honest
-    presentation is a slow skeleton: that visible sluggishness is a true report
-    of the frame rate, and hiding it would hide the problem worth finding.
-
-
-    MediaPipe already applies a One-Euro filter internally, with published
-    constants (screen landmarks: min_cutoff 0.05, beta 80.0). This filter is
-    therefore a *second* filter on an already-filtered signal, and it was
-    measured:
-
-        MediaPipe only          0.837 px wrist jitter on a still clip
-        this filter             0.702 px      (a 16% improvement)
-        gentler settings        0.702 px      (identical - the knob does little)
-        MediaPipe's own values  0.839 px      (worse than no filter at all)
-
-    A 16% jitter reduction is weak justification for a filter that adds lag,
-    and the user reports lag. The lag half of that trade could not be measured,
-    because the synthetic clip provides no tracked signal to measure lag
-    against - so rather than delete the filter on an unfinished measurement or
-    keep it on an assumption, it is **configurable and defaults to off**.
-
-    Turn it on with --smoothing to compare directly once a camera works.
-    """
 
     min_cutoff: float = 1.2
     beta: float = 0.02
@@ -210,20 +170,12 @@ class PoseSmoother:
 
 
 def mean_confidence(visibility: np.ndarray, group: list[int]) -> float:
-    """Mean visibility across a landmark group."""
     if not group:
         return 0.0
     return float(np.mean([visibility[i] for i in group]))
 
 
 def assess_framing(visibility: np.ndarray | None) -> tuple[str, str, float, float, float]:
-    """Decide how much of the subject is usable.
-
-    MediaPipe, like ML Kit, never reports failure by omission: it returns all 33
-    landmarks whether or not it can see them, lowering `visibility` for the ones
-    it inferred. Code that ignores that treats invented coordinates as
-    measurements.
-    """
     if visibility is None:
         return "noSubject", "Step into view of the camera", 0.0, 0.0, 0.0
 
@@ -241,16 +193,6 @@ def assess_framing(visibility: np.ndarray | None) -> tuple[str, str, float, floa
 
 
 def torso_frame(points: np.ndarray, visibility: np.ndarray):
-    """Build the body-relative coordinate system, or None if unusable.
-
-    Image coordinates answer "where on screen", which is the wrong question: the
-    same gesture yields different numbers when the subject steps closer or is
-    simply taller. Re-expressing everything relative to the body itself removes
-    both effects.
-
-    Returns None rather than a default frame - a fabricated coordinate system
-    would produce plausible-looking numbers from unusable input.
-    """
     for i in TORSO:
         if visibility[i] < VISIBILITY_THRESHOLD:
             return None
@@ -272,16 +214,6 @@ def torso_frame(points: np.ndarray, visibility: np.ndarray):
 
 def joint_angle(points: np.ndarray, visibility: np.ndarray,
                 vertex: int, a: int, b: int) -> float | None:
-    """Interior angle at `vertex`, in degrees, or None if unmeasurable.
-
-    Angles are the most transferable body measurement available: they do not
-    change with distance from the camera, with the subject's size, or with where
-    they stand in the frame.
-
-    Note the angle is relative to the *adjoining segment*, never to the world. A
-    horizontal arm reads about 98 degrees at the shoulder, not 90, because the
-    side of the trunk is not vertical - shoulders are wider than hips.
-    """
     for i in (vertex, a, b):
         if visibility[i] < VISIBILITY_THRESHOLD:
             return None
@@ -299,17 +231,6 @@ def joint_angle(points: np.ndarray, visibility: np.ndarray,
 def draw_extremity_box(image: np.ndarray, points: np.ndarray,
                        visibility: np.ndarray, anchor: int, members: list[int],
                        unit: float, is_hand: bool) -> None:
-    """Draw a hand or foot as an oriented box fitted to it.
-
-    The box is aligned to the limb's own direction rather than to the screen,
-    so it stays correct when the hand is turned or the foot is at an angle. An
-    axis-aligned box would balloon whenever the limb pointed diagonally, which
-    would misrepresent the size of what was actually detected.
-
-    Sizing comes from the landmarks themselves, so the box grows and shrinks
-    with the real hand as the subject moves towards or away from the camera.
-    A fixed-size box would be right at one distance and wrong at every other.
-    """
     visible = [i for i in members if visibility[i] >= 0.25]
     if visibility[anchor] < 0.25 or not visible:
         return
@@ -369,26 +290,6 @@ def draw_extremity_box(image: np.ndarray, points: np.ndarray,
 def draw_trunk(image: np.ndarray, points: np.ndarray,
                visibility: np.ndarray, unit: float,
                discarded: np.ndarray | None = None) -> bool:
-    """Draw the torso as a stick figure: one spine, two short cross-bars.
-
-    The trunk used to be four bones forming a quadrilateral - shoulder to
-    shoulder, hip to hip, and both sides. That is an accurate rendering of the
-    four landmarks and a poor rendering of a body: it reads as a crate, and it
-    puts a joint dot at each corner of the chest, where no joint exists. There
-    is no shoulder-to-hip bone in a skeleton; the ribcage is not a hinge.
-
-    A stick figure says what the four landmarks actually establish - where the
-    shoulder line is, where the hip line is, and the axis between them - and
-    nothing more.
-
-    The spine is drawn from mid-hip to mid-shoulder because that is the axis
-    every measurement in this engine already uses: the torso frame's origin and
-    unit vector. Drawing it makes the coordinate system visible, so a viewer
-    can see when it is wrong.
-
-    Returns True if it drew, so the caller knows whether the trunk landmarks
-    were usable.
-    """
     ls, rs = IDX["leftShoulder"], IDX["rightShoulder"]
     lh, rh = IDX["leftHip"], IDX["rightHip"]
     if any(visibility[i] < 0.2 for i in (ls, rs, lh, rh)):
@@ -425,13 +326,6 @@ def draw_trunk(image: np.ndarray, points: np.ndarray,
 def draw_dashed_line(image: np.ndarray, a: tuple[int, int], b: tuple[int, int],
                      colour: tuple[int, int, int], thickness: int,
                      dash: int = 9) -> None:
-    """A dashed line, for a limb whose position is inferred rather than seen.
-
-    Drawn differently on purpose. A held position is a claim about where a limb
-    probably still is, and rendering it identically to a measured one invites
-    the viewer to believe it equally. Users understand "the system cannot see
-    my arm"; they do not understand a solid limb in the wrong place.
-    """
     pa, pb = np.array(a, dtype=float), np.array(b, dtype=float)
     span = float(np.linalg.norm(pb - pa))
     if span < 1e-6:
@@ -446,12 +340,6 @@ def draw_dashed_line(image: np.ndarray, a: tuple[int, int], b: tuple[int, int],
 
 def clip_to_frame(a: np.ndarray, b: np.ndarray, width: int,
                   height: int) -> tuple[np.ndarray, np.ndarray] | None:
-    """Trim a segment to the part inside the image, or None if it misses.
-
-    A bone with one end outside the picture is drawn only as far as the edge,
-    rather than either vanishing or being drawn to a coordinate that is not in
-    the image at all. Liang-Barsky, which is exact and needs no iteration.
-    """
     direction = b - a
     t0, t1 = 0.0, 1.0
     for p, q in ((-direction[0], a[0]), (direction[0], width - a[0]),
@@ -477,13 +365,6 @@ def clip_to_frame(a: np.ndarray, b: np.ndarray, width: int,
 def draw_bone(image: np.ndarray, a: np.ndarray, b: np.ndarray,
               colour: tuple[int, int, int], thickness: int,
               dashed: bool = False, casing: int = 0) -> None:
-    """Draw one bone, trimmed to the image.
-
-    Centred on the segment between the two joints, which is the limb's own
-    axis - a line drawn to an unclipped endpoint outside the picture skews
-    towards whichever side the invented coordinate landed on, which is what
-    made the skeleton sit beside the body rather than along it.
-    """
     h, w = image.shape[:2]
     clipped = clip_to_frame(np.asarray(a, dtype=float),
                             np.asarray(b, dtype=float), w, h)
@@ -504,24 +385,6 @@ def draw_skeleton(image: np.ndarray, points: np.ndarray,
                   visibility: np.ndarray, framing: str,
                   inferred: np.ndarray | None = None,
                   discarded: np.ndarray | None = None) -> None:
-    """Draw the figure over the camera image.
-
-    Confidence is drawn, never hidden. A landmark the model inferred appears in
-    a warning colour and faded: a skeleton at uniform opacity presents a guessed
-    ankle exactly like a measured shoulder, and whoever is watching will believe
-    it.
-
-    `inferred` marks landmarks held from an earlier frame because the model's
-    own confidence could not be trusted - measured at 0.97 on a wrist a full
-    torso length out of place. Those bones are drawn dashed.
-
-    `discarded` marks landmarks that must not be drawn at all: outside the
-    picture, never properly observed, or held past the limit. Measured, the
-    model places off-frame landmarks at coordinates outside the image - the
-    worst at x = 1354 in a 1280-wide frame - while still reporting 0.82
-    confidence. Drawing those is what produced random marks when jumping or
-    stepping off the edge.
-    """
     h, w = image.shape[:2]
     unit = max(1.0, min(w, h) / 100.0)
     if inferred is None:
@@ -633,23 +496,16 @@ def draw_skeleton(image: np.ndarray, points: np.ndarray,
 
 
 HAND_BONES = [
-    (0, 1), (1, 2), (2, 3), (3, 4),            # thumb
-    (0, 5), (5, 6), (6, 7), (7, 8),            # index
-    (0, 9), (9, 10), (10, 11), (11, 12),       # middle
-    (0, 13), (13, 14), (14, 15), (15, 16),     # ring
-    (0, 17), (17, 18), (18, 19), (19, 20),     # pinky
-    (5, 9), (9, 13), (13, 17),                 # knuckle line
+    (0, 1), (1, 2), (2, 3), (3, 4),
+    (0, 5), (5, 6), (6, 7), (7, 8),
+    (0, 9), (9, 10), (10, 11), (11, 12),
+    (0, 13), (13, 14), (14, 15), (15, 16),
+    (0, 17), (17, 18), (18, 19), (19, 20),
+    (5, 9), (9, 13), (13, 17),
 ]
 
 
 def draw_hands(image: np.ndarray, hands, unit: float) -> None:
-    """Draw each detected hand, with extended fingers highlighted.
-
-    An extended finger is drawn in the strong colour and a folded one faded, so
-    the reading the gesture logic is acting on is visible. If the program
-    refuses a gesture, the user can see which finger it disagreed about rather
-    than guessing.
-    """
     from hands import FINGER_JOINTS
 
     finger_of = {}
@@ -692,12 +548,6 @@ def draw_hands(image: np.ndarray, hands, unit: float) -> None:
 
 
 def draw_stop_progress(image: np.ndarray, progress: float) -> None:
-    """A ring that fills while the stop gesture is held.
-
-    Visible feedback is what makes a 1.5 second hold usable rather than
-    mysterious: the user can see the command being accepted and can abandon it
-    by opening their hand before it completes.
-    """
     h, w = image.shape[:2]
     centre = (w // 2, 70)
     radius = 34
@@ -714,12 +564,6 @@ def draw_stop_progress(image: np.ndarray, progress: float) -> None:
 
 
 class _Landmark:
-    """One landmark, shaped like MediaPipe's own.
-
-    A re-acquired detection has to be handed downstream in exactly the form a
-    normal detection takes, so that nothing after this point needs to know
-    whether the subject was found on the full frame or in a search crop.
-    """
 
     __slots__ = ("x", "y", "z", "visibility")
 
@@ -731,7 +575,6 @@ class _Landmark:
 
 
 class _ReacquiredResult:
-    """A detection found inside a search crop, in full-frame coordinates."""
 
     def __init__(self, normalised: np.ndarray, visibility: list[float],
                  world) -> None:
@@ -743,7 +586,6 @@ class _ReacquiredResult:
 
 
 def draw_panel(image: np.ndarray, lines: list[str]) -> None:
-    """A readable stats panel over the image."""
     pad = 10
     y = pad + 18
     for line in lines:
@@ -759,19 +601,6 @@ CAPTURE_BACKENDS = ([cv2.CAP_MSMF, cv2.CAP_DSHOW, cv2.CAP_ANY]
 
 
 def open_camera(index: int) -> cv2.VideoCapture:
-    """Open a webcam on the fastest backend that works.
-
-    No resolution is requested. This camera ignores every size asked of it, in
-    both YUY2 and MJPG and on both backends, and always returns 2560x1440:
-
-        asked  640x480  -> got 2560x1440
-        asked 1280x720  -> got 2560x1440
-        asked 1920x1080 -> got 2560x1440
-
-    So the frame is resized after capture instead, by `working_size`. Asking for
-    a size the driver silently refuses only makes the code look like it did
-    something.
-    """
     for backend in CAPTURE_BACKENDS:
         cap = cv2.VideoCapture(index, backend)
         if cap.isOpened():
@@ -787,11 +616,6 @@ DEFAULT_WORKING_HEIGHT = 720
 
 def working_size(frame_width: int, frame_height: int,
                  target_height: int) -> tuple[int, int] | None:
-    """The size to reduce a frame to, or None if it is already small enough.
-
-    Only ever shrinks. Enlarging a frame to hit a target would invent pixels
-    and slow everything down to process them.
-    """
     if target_height <= 0 or frame_height <= target_height:
         return None
     scale = target_height / frame_height
@@ -799,18 +623,6 @@ def working_size(frame_width: int, frame_height: int,
 
 
 def screen_size() -> tuple[int, int]:
-    """Usable screen area in real pixels, falling back to 1280x720.
-
-    Two Windows-specific problems are handled here.
-
-    The process must declare DPI awareness *before* asking, or Windows reports
-    the scaled size and then stretches every window by the scale factor - so on
-    a 150% display a window sized to the reported height still overflows.
-
-    And the *work area* is asked for rather than the screen, because it
-    excludes the taskbar. Sizing to the full screen height puts the bottom of
-    the image behind it.
-    """
     if sys.platform != "win32":
         return 1280, 720
     try:
@@ -833,20 +645,10 @@ def screen_size() -> tuple[int, int]:
 
 def fit_to_screen(frame_width: int, frame_height: int,
                   margin: float = 0.90) -> tuple[int, int]:
-    """Window size that fits on screen, keeping the aspect ratio.
-
-    Limited by width *and* height. Fitting width alone is the common mistake
-    and it fails on exactly this camera: 2560x1440 scaled to a 1920-wide screen
-    is 1080 tall, which is taller than the 1032 px work area, so the bottom of
-    the image would sit behind the taskbar.
-
-    The margin leaves room for the title bar and borders, which are outside the
-    size OpenCV is given.
-    """
     screen_w, screen_h = screen_size()
     scale = min(screen_w * margin / frame_width,
                 screen_h * margin / frame_height,
-                1.0)  # never enlarge a small frame
+                1.0)
     return max(160, int(frame_width * scale)), max(120, int(frame_height * scale))
 
 
@@ -855,7 +657,6 @@ CAMERA_PROBE_LIMIT = 8
 
 @dataclass
 class CameraInfo:
-    """A camera that was opened *and* delivered a frame."""
 
     index: int
     width: int
@@ -868,15 +669,6 @@ class CameraInfo:
 
 
 def camera_names() -> list[str]:
-    """Friendly device names from Windows, best effort.
-
-    Cosmetic only. OpenCV's index order and the order Windows enumerates
-    devices in are not guaranteed to match, so a name here is a hint rather
-    than an identification - which is why the chooser also prints the
-    resolution, a property read back from the device that really opened.
-
-    Returns an empty list on any failure, including on non-Windows.
-    """
     if sys.platform != "win32":
         return []
     import subprocess
@@ -896,14 +688,6 @@ def camera_names() -> list[str]:
 
 
 def probe_cameras(limit: int = CAMERA_PROBE_LIMIT) -> list[CameraInfo]:
-    """Find every camera that opens and returns a frame.
-
-    The second half of that matters. On Windows a device can report itself
-    opened and then never deliver an image - a camera already held by another
-    application behaves exactly this way. Listing it would send the user to a
-    black window with no explanation, so a device joins the list only after it
-    has produced a real frame.
-    """
     previous_log_level = None
     try:
         previous_log_level = cv2.getLogLevel()
@@ -937,15 +721,6 @@ def probe_cameras(limit: int = CAMERA_PROBE_LIMIT) -> list[CameraInfo]:
 
 
 def choose_camera(cameras: list[CameraInfo]) -> int:
-    """Ask which camera to use, before anything heavy starts.
-
-    Asking beats defaulting to index 0. On a laptop with an external webcam the
-    built-in one is usually index 0 and usually the worse choice, and until now
-    the only way to find the other was to guess indices on the command line.
-
-    A single camera is taken without a prompt: a question with one possible
-    answer is just an extra keystroke.
-    """
     if not cameras:
         raise SystemExit(
             "No camera found.\n"
@@ -1081,7 +856,7 @@ def main() -> int:
     side_tracker = ang_mod.SideTracker()
     angle_guard = ang_mod.AngleRateGuard()
 
-    model_path = (Path(__file__).parent / "models"
+    model_path = (Path(__file__).resolve().parents[3] / "fit" / "models" / "pose"
                   / f"pose_landmarker_{args.model}.task")
     if not model_path.exists():
         print(f"Model not found: {model_path}", file=sys.stderr)
@@ -1122,7 +897,7 @@ def main() -> int:
         hand_reader = HandReader(every_n_frames=max(1, args.hand_every))
         if not hand_reader.available:
             print("Hand model not found; finger reading is off. "
-                  "Expected models/hand_landmarker.task")
+                  "Expected fit/models/pose/hand_landmarker.task")
             hand_reader = None
     last_hands: list = []
 
@@ -1193,7 +968,6 @@ def main() -> int:
             h, w = frame.shape[:2]
             now = time.time()
 
-            # region the subject was last in, upscaled - the detector needs a
             if (reacquire and not result.pose_landmarks
                     and locator.should_search(now)):
                 locator.searched(now)

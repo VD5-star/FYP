@@ -23,7 +23,6 @@ FRAME_W, FRAME_H = 1280, 720
 
 def subject(centre_x: float = 640.0, centre_y: float = 360.0,
             height: float = 400.0):
-    """Landmarks spanning a box of the given height, all confident."""
     half_h = height / 2
     half_w = height / 4
     points = np.array([
@@ -60,7 +59,6 @@ def test_remembers_where_the_subject_was() -> None:
 
 
 def test_unreliable_landmarks_are_ignored() -> None:
-    """A box drawn around guessed landmarks would search the wrong place."""
     locator = tr.SubjectLocator()
     points, visibility = subject()
     blind = visibility.copy()
@@ -71,14 +69,6 @@ def test_unreliable_landmarks_are_ignored() -> None:
 
 
 def test_the_search_actually_magnifies() -> None:
-    """The defect that made the whole feature useless.
-
-    Sizing the crop to a fixed output resolution gave a 785x693 region a scale
-    of 1.00 - no magnification at all - so a subject who left at 480 px and
-    returned at 140 px was never found, because the search was doing nothing.
-
-    The scale must come from the subject's expected height, not the region's.
-    """
     locator = tr.SubjectLocator()
     points, visibility = subject(height=400.0)
     locator.seen(points, visibility, 0.0)
@@ -92,7 +82,6 @@ def test_the_search_actually_magnifies() -> None:
 
 
 def test_later_attempts_look_for_a_smaller_subject() -> None:
-    """Being invisible to the detector usually means having moved away."""
     locator = tr.SubjectLocator()
     points, visibility = subject(height=400.0)
     locator.seen(points, visibility, 0.0)
@@ -107,7 +96,6 @@ def test_later_attempts_look_for_a_smaller_subject() -> None:
 
 
 def test_the_search_ends() -> None:
-    """An unbounded search would be an infinite loop in the caller."""
     locator = tr.SubjectLocator()
     points, visibility = subject()
     locator.seen(points, visibility, 0.0)
@@ -116,11 +104,6 @@ def test_the_search_ends() -> None:
 
 
 def test_prediction_leads_a_moving_subject() -> None:
-    """MediaPipe centres its crop on where the subject *was*.
-
-    That is the documented design - there is no motion model anywhere in its
-    graph - and it is why a fast movement escapes the 1.25x crop margin.
-    """
     locator = tr.SubjectLocator()
     for i in range(4):
         points, visibility = subject(centre_x=300.0 + i * 60)
@@ -143,7 +126,6 @@ def test_prediction_leads_a_moving_subject() -> None:
 
 
 def test_prediction_is_bounded() -> None:
-    """Extrapolation diverges; past a short horizon the wider search is better."""
     locator = tr.SubjectLocator()
     for i in range(4):
         points, visibility = subject(centre_x=300.0 + i * 60)
@@ -170,7 +152,6 @@ def test_prediction_is_bounded() -> None:
 
 
 def test_searching_is_eager_at_first() -> None:
-    """The first second of absence is the recoverable case."""
     locator = tr.SubjectLocator()
     points, visibility = subject()
     locator.seen(points, visibility, 0.0)
@@ -181,12 +162,6 @@ def test_searching_is_eager_at_first() -> None:
 
 
 def test_searching_backs_off_but_never_stops() -> None:
-    """A fixed give-up was measured to strand a returning user.
-
-    The last known position stays valid indefinitely - the subject left a room
-    whose camera did not move - so the region is still the right place to look
-    much later.
-    """
     locator = tr.SubjectLocator()
     points, visibility = subject()
     locator.seen(points, visibility, 0.0)
@@ -208,13 +183,6 @@ def test_searching_backs_off_but_never_stops() -> None:
 
 
 def test_back_off_does_not_start_during_the_eager_window() -> None:
-    """A defect found by measurement.
-
-    Doubling the interval during the eager window meant that by the time the
-    subject returned, the interval had already reached its maximum - so nothing
-    looked for them. The cost control reintroduced the exact stranding the
-    module exists to prevent.
-    """
     locator = tr.SubjectLocator()
     points, visibility = subject()
     locator.seen(points, visibility, 0.0)
@@ -246,7 +214,6 @@ def test_finding_the_subject_resets_the_back_off() -> None:
 
 
 def test_regions_stay_inside_the_frame() -> None:
-    """A crop reaching outside the image would fail or wrap."""
     locator = tr.SubjectLocator()
     for x, y in ((20.0, 20.0), (1260.0, 700.0), (640.0, 10.0)):
         locator.reset()
@@ -262,7 +229,6 @@ def test_regions_stay_inside_the_frame() -> None:
 
 
 def test_mapping_back_to_the_frame() -> None:
-    """Landmarks found in the crop must land where the subject really is."""
     region = tr.SearchRegion(x0=200, y0=100, x1=456, y1=356, scale=2.0)
     local = np.array([[256.0, 256.0], [0.0, 0.0]])
     mapped = region.to_frame(local, 512, 512)
@@ -302,7 +268,7 @@ def main() -> int:
     for test in tests:
         try:
             test()
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             _failures.append(f'{test.__name__} raised {exc!r}')
 
     print(f'\n  {_passes} checks passed, {len(_failures)} failed')

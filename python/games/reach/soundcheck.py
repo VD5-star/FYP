@@ -4,7 +4,7 @@ import cv2
 import numpy as np
 import audio as audio_mod
 import settings as st_mod
-from settings import SettingsPanel, slider_value
+import screens as sc_mod
 fails = []
 def ok(label, cond, note=""):
     print(f"  [{'pass' if cond else 'FAIL'}] {label}" + (f"  {note}" if note
@@ -77,68 +77,8 @@ hi = a1.volume
 a1.set_volume(-10)
 ok("out of range is clamped", hi == 100 and a1.volume == 0)
 print()
-print("== the settings panel ==")
-p = SettingsPanel(audio_mod.Audio(volume=40), 1280, 720)
-ok("closed at first", not p.open)
-ok("the button is touchable", p.button["settings"].touchable())
-b = p.button["settings"]
-p.on_mouse(cv2.EVENT_LBUTTONDOWN, b.cx, b.cy)
-p.on_mouse(cv2.EVENT_LBUTTONUP, b.cx, b.cy)
-ok("tapping opens it", p.open)
-r = p.panel["volume"]
-ok("the slider is touchable", r.touchable())
-ok("the panel does not swallow the slider",
-   p.zones.at(r.cx, r.cy) == "volume", str(p.zones.at(r.cx, r.cy)))
-c = p.panel["close"]
-ok("the panel does not swallow done", p.zones.at(c.cx, c.cy) == "close")
-p.on_mouse(cv2.EVENT_LBUTTONDOWN, r.x + 4, r.cy)
-p.on_mouse(cv2.EVENT_MOUSEMOVE, r.cx, r.cy)
-mid = p.audio.volume
-p.on_mouse(cv2.EVENT_MOUSEMOVE, r.x1 - 4, r.cy)
-top = p.audio.volume
-p.on_mouse(cv2.EVENT_LBUTTONUP, r.x1 - 4, r.cy)
-ok("dragging sets the volume", 0 < mid < top, f"{mid} then {top}")
-ok("the far right is full", top == 100, str(top))
-steps = set()
-for px in range(r.x, r.x1, 3):
-    steps.add(slider_value(r, px))
-ok("smooth, not four steps", len(steps) > 40, str(len(steps)))
-p.on_mouse(cv2.EVENT_LBUTTONDOWN, c.cx, c.cy)
-p.on_mouse(cv2.EVENT_LBUTTONUP, c.cx, c.cy)
-ok("done closes it", not p.open)
-frame = np.full((720, 1280, 3), 90, np.uint8)
-before = frame.copy()
-p.draw(frame)
-ok("the closed panel only paints its button",
-   not np.array_equal(frame, before)
-   and np.array_equal(frame[400:, :600], before[400:, :600]))
-p.open = True
-lit = np.full((720, 1280, 3), 200, np.uint8)
-p.draw(lit)
-ok("the open panel dims the picture behind it",
-   float(lit.mean()) < 200.0, f"{float(lit.mean()):.0f}")
-t0 = time.perf_counter()
-for _ in range(100):
-    p.draw(frame)
-draw_ms = (time.perf_counter() - t0) / 100 * 1000
-ok("the panel draws fast", draw_ms < 8.0, f"{draw_ms:.2f}ms")
-p2 = SettingsPanel(None, 1280, 720)
-p2.open = True
-blank = np.zeros((720, 1280, 3), np.uint8)
-p2.draw(blank)
-rr = p2.panel["volume"]
-p2.on_mouse(cv2.EVENT_LBUTTONDOWN, rr.cx, rr.cy)
-p2.on_mouse(cv2.EVENT_LBUTTONUP, rr.cx, rr.cy)
-ok("works with no audio at all", blank.sum() > 0)
-p3 = SettingsPanel(audio_mod.Audio(volume=40), 1280, 720)
-p3.resize(640, 480)
-ok("survives a window resize",
-   p3.panel["panel"].x1 <= 640 and p3.panel["panel"].y1 <= 480)
-ok("the button stays on screen",
-   p3.button["settings"].x1 <= 640 and p3.button["settings"].y >= 0)
-print()
 print("== the start menu ==")
-mn = st_mod.StartMenu(1280, 720)
+mn = sc_mod.StartMenu(1280, 720)
 ok("opens on the menu", mn.open)
 ok("has a minutes slider", "minutes" in mn.zones)
 ok("has both modes", "timed" in mn.zones and "calm" in mn.zones)
@@ -150,7 +90,7 @@ for k in ("minutes", "timed", "calm", "begin"):
            f"{mn.zones[k].w}x{mn.zones[k].h}")
 ok("every control is touchable",
    not [f for f in fails if "is touchable" in f])
-keys = list(mn.zones.items.keys())
+keys = list(mn.zones.keys())
 clash = []
 for i, a in enumerate(keys):
     for b in keys[i + 1:]:
@@ -214,7 +154,7 @@ for _ in range(100):
 ms = (time.perf_counter() - t0) / 100 * 1000
 ok("the menu draws fast", ms < 8.0, f"{ms:.2f}ms")
 mn.resize(640, 480)
-off = [k for k in mn.zones.items
+off = [k for k in mn.zones
        if mn.zones[k].x1 > 640 or mn.zones[k].y1 > 480
        or mn.zones[k].x < 0 or mn.zones[k].y < 0]
 ok("survives a small window", not off, str(off))
@@ -246,7 +186,7 @@ ok("no waitKeyEx", "waitKeyEx" not in m)
 ok("no key checks against escape", "== 27" not in m)
 print()
 print("== calm mode hides the clock ==")
-mt = st_mod.StartMenu(1280, 720, mode="timed")
+mt = sc_mod.StartMenu(1280, 720, mode="timed")
 ok("timed shows the minutes slider", "minutes" in mt.zones)
 c = mt.zones["calm"]
 mt.on_mouse(cv2.EVENT_LBUTTONDOWN, c.cx, c.cy)
@@ -262,7 +202,7 @@ t = mt.zones["timed"]
 mt.on_mouse(cv2.EVENT_LBUTTONDOWN, t.cx, t.cy)
 mt.on_mouse(cv2.EVENT_LBUTTONUP, t.cx, t.cy)
 ok("going back to timed brings it back", "minutes" in mt.zones)
-mc = st_mod.StartMenu(1280, 720, mode="calm")
+mc = sc_mod.StartMenu(1280, 720, mode="calm")
 ok("starting in calm has no slider", "minutes" not in mc.zones)
 ok("dragging where the slider was is harmless",
    mc.on_mouse(cv2.EVENT_LBUTTONDOWN, 640, int(720 * 0.42) + 28) is None)
@@ -299,7 +239,7 @@ ok("calm adds no extra time", g_c.state.bonus_time == 0.0)
 ok("calm took no bonus", g_c.state.bonus_taken == 0)
 print()
 print("== pause offers continue or finish ==")
-pz = st_mod.pause_zones(1280, 720)
+pz = sc_mod.pause_zones(1280, 720)
 ok("has continue", "resume" in pz)
 ok("has finish", "finish" in pz)
 for k in ("resume", "finish"):
@@ -322,17 +262,17 @@ ps.on_mouse(cv2.EVENT_LBUTTONDOWN, p.x + 6, p.y + 6)
 ok("the panel itself is not a button",
    ps.on_mouse(cv2.EVENT_LBUTTONUP, p.x + 6, p.y + 6) is None)
 shot = np.full((720, 1280, 3), 200, np.uint8)
-st_mod.draw_pause_menu(shot, pz)
+sc_mod.draw_pause_menu(shot)
 ok("the pause screen dims the game", float(shot.mean()) < 200.0,
    f"{float(shot.mean()):.0f}")
 print()
 print("== the result screen has three ways out ==")
-sz = st_mod.summary_zones(1280, 720)
+sz = sc_mod.summary_zones(1280, 720)
 for k in ("again", "menu", "close"):
     ok(f"has {k}", k in sz)
     if k in sz and not sz[k].touchable():
         ok(f"{k} is touchable", False)
-keys = list(sz.items.keys())
+keys = list(sz.keys())
 clash = []
 for i, a_ in enumerate(keys):
     for b_ in keys[i + 1:]:
@@ -352,32 +292,32 @@ for k in ("again", "menu", "close"):
 summ = {"score": 1240, "hits": 38, "misses": 4, "bonus": 3,
         "seconds": 184.0, "bands": {"high": 12, "low": 9, "mid": 17}}
 shot = np.full((720, 1280, 3), 200, np.uint8)
-st_mod.draw_summary(shot, sz, summ, "timed", 1.0)
+sc_mod.draw_summary(shot, summ, "timed", 1.0)
 ok("the result screen paints", float(shot.mean()) < 200.0,
    f"{float(shot.mean()):.0f}")
 faded = np.full((720, 1280, 3), 200, np.uint8)
-st_mod.draw_summary(faded, sz, summ, "timed", 0.0)
+sc_mod.draw_summary(faded, summ, "timed", 0.0)
 ok("it fades in rather than popping",
    float(faded.mean()) > float(shot.mean()),
    f"{float(faded.mean()):.0f} then {float(shot.mean()):.0f}")
 calm_shot = np.full((720, 1280, 3), 200, np.uint8)
-st_mod.draw_summary(calm_shot, sz, summ, "calm", 1.0)
+sc_mod.draw_summary(calm_shot, summ, "calm", 1.0)
 ok("the calm result screen also paints",
    float(calm_shot.mean()) < 200.0)
 ok("calm and timed results look different",
    not np.array_equal(calm_shot, shot))
 t0 = time.perf_counter()
 for _ in range(100):
-    st_mod.draw_summary(shot, sz, summ, "timed", 1.0)
+    sc_mod.draw_summary(shot, summ, "timed", 1.0)
 ms = (time.perf_counter() - t0) / 100 * 1000
 ok("the result screen draws fast", ms < 8.0, f"{ms:.2f}ms")
 for w_, h_ in ((640, 480), (1920, 1080)):
-    z_ = st_mod.summary_zones(w_, h_)
-    bad = [k for k in z_.items if z_[k].x < 0 or z_[k].x1 > w_
+    z_ = sc_mod.summary_zones(w_, h_)
+    bad = [k for k in z_ if z_[k].x < 0 or z_[k].x1 > w_
            or z_[k].y < 0 or z_[k].y1 > h_]
     ok(f"result screen fits {w_}x{h_}", not bad, str(bad))
-    z2 = st_mod.pause_zones(w_, h_)
-    bad2 = [k for k in z2.items if z2[k].x < 0 or z2[k].x1 > w_
+    z2 = sc_mod.pause_zones(w_, h_)
+    bad2 = [k for k in z2 if z2[k].x < 0 or z2[k].x1 > w_
             or z2[k].y < 0 or z2[k].y1 > h_]
     ok(f"pause screen fits {w_}x{h_}", not bad2, str(bad2))
 print()

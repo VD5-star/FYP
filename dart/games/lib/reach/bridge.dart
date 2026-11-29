@@ -61,20 +61,23 @@ BodyFrame frameFromIso(
 
   for (int i = 0; i < n; i++) {
     final double v = i < visibility.length ? visibility[i] : 0.0;
-    marks.add(BodyLandmark(
-      type: types[i],
-      x: sx <= 1e-9 ? iso.xs[i] : iso.xs[i] / sx,
-      y: sy <= 1e-9 ? iso.ys[i] : iso.ys[i] / sy,
-      z: 0.0,
-      likelihood: v,
-      inFrameLikelihood: v,
-    ));
+    marks.add(
+      BodyLandmark(
+        type: types[i],
+        x: sx <= 1e-9 ? iso.xs[i] : iso.xs[i] / sx,
+        y: sy <= 1e-9 ? iso.ys[i] : iso.ys[i] / sy,
+        z: 0.0,
+        likelihood: v,
+        inFrameLikelihood: v,
+      ),
+    );
   }
 
   return BodyFrame(
     timestamp: DateTime.fromMicrosecondsSinceEpoch(
-        (timestamp * 1e6).round(),
-        isUtc: true),
+      (timestamp * 1e6).round(),
+      isUtc: true,
+    ),
     landmarks: marks,
     framing: const FramingGate().assess(marks),
     isMirrored: mirrored,

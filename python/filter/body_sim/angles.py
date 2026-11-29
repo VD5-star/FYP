@@ -7,18 +7,12 @@ import numpy as np
 
 try:
     from pose_sim import IDX
-except ImportError:  # pragma: no cover
+except ImportError:
     IDX = {}
 
 
 @dataclass(frozen=True)
 class JointAngle:
-    """An interior joint angle with the confidence of its weakest landmark.
-
-    The confidence is the *minimum* of the three landmark visibilities, not the
-    mean. A mean would let two confident landmarks disguise one the model is
-    guessing at, and the guessed one moves the angle just as much as the others.
-    """
 
     degrees: float
     confidence: float
@@ -30,26 +24,14 @@ class JointAngle:
         return self.confidence >= self.RELIABLE
 
     def or_none(self) -> float | None:
-        """The angle, or None when it should not be trusted.
-
-        This is the form `RepCounter.update` expects, because it treats None as
-        *absence of information* rather than as a state - which is why
-        intermittent occlusion was measured to have no effect on counting.
-        """
         return self.degrees if self.reliable else None
 
 
 def joint_angle(points: np.ndarray, visibility: np.ndarray,
                 a: str, vertex: str, c: str) -> JointAngle | None:
-    """Interior angle at `vertex`, between the segments to `a` and `c`.
-
-    Returns None only when a landmark name is unknown or the points coincide -
-    a *structural* failure. Low confidence is reported through the result
-    rather than by returning None, so the caller can decide.
-    """
     try:
         ia, iv, ic = IDX[a], IDX[vertex], IDX[c]
-    except KeyError:  # pragma: no cover
+    except KeyError:
         return None
 
     if not (np.isfinite(points[ia]).all() and np.isfinite(points[iv]).all()
@@ -83,7 +65,6 @@ JOINTS: dict[str, tuple[str, str, str]] = {
 
 def all_angles(points: np.ndarray,
                visibility: np.ndarray) -> dict[str, JointAngle]:
-    """Every tracked joint angle. Structurally impossible ones are omitted."""
     out: dict[str, JointAngle] = {}
     for name, (a, vertex, c) in JOINTS.items():
         angle = joint_angle(points, visibility, a, vertex, c)
@@ -96,12 +77,6 @@ MAX_ANGLE_RATE = 500.0
 
 
 class AngleRateGuard:
-    """Rejects a joint angle that changed faster than a joint can move.
-
-    Stateful per joint. Rejects rather than corrects: a rejected angle becomes
-    "no information", which every consumer in this engine already handles,
-    whereas a corrected one would be a number nobody measured.
-    """
 
     def __init__(self, max_rate: float = MAX_ANGLE_RATE,
                  reset_gap: float = 0.5) -> None:
@@ -116,7 +91,6 @@ class AngleRateGuard:
         self._last: dict[str, tuple[float, float]] = {}
 
     def check(self, name: str, degrees: float, timestamp: float) -> bool:
-        """Whether this angle is believable. Records it if so."""
         previous = self._last.get(name)
         if previous is not None:
             dt = timestamp - previous[0]
@@ -130,7 +104,6 @@ class AngleRateGuard:
 
     def filter(self, angles: dict[str, JointAngle],
                timestamp: float) -> dict[str, JointAngle]:
-        """Drop every angle that changed impossibly fast."""
         return {n: a for n, a in angles.items()
                 if self.check(n, a.degrees, timestamp)}
 
@@ -139,18 +112,6 @@ class AngleRateGuard:
 
 
 def better_side(angles: dict[str, JointAngle], joint: str) -> JointAngle | None:
-    """The more reliable of the left and right versions of a joint.
-
-
-    A phone sits to one side of the user more often than not, and the far leg
-    is then partly hidden behind the near one. Measuring a fixed side means
-    measuring the occluded one roughly half the time.
-
-    Picking the more confident side each frame is better - but it introduces a
-    hazard: **switching sides mid-repetition changes the measured value**, and
-    a state machine cannot distinguish that from the user moving. `SideTracker`
-    exists to handle that; this function is the raw per-frame choice.
-    """
     left = angles.get(f"left{joint}")
     right = angles.get(f"right{joint}")
     if left is None:
@@ -161,20 +122,6 @@ def better_side(angles: dict[str, JointAngle], joint: str) -> JointAngle | None:
 
 
 class SideTracker:
-    """Chooses a body side and sticks to it unless the other is clearly better.
-
-
-    Choosing the more confident side per frame sounds obviously right, and it is
-    wrong. Left and right knee angles differ by several degrees even in
-    symmetric movement, so switching sides mid-descent produces a step change in
-    the measured angle that looks exactly like the user moving. Near a
-    threshold, alternating sides produces alternating states.
-
-    So a side is held once chosen, and given up only when the other side is
-    **clearly** better for **several consecutive frames** - the same hysteresis
-    reasoning `movement.py` applies to states, applied to the choice of which
-    limb to watch.
-    """
 
     def __init__(self, margin: float = 0.25, patience: int = 5) -> None:
         self.margin = margin
@@ -236,15 +183,6 @@ class SideTracker:
 
 
 def symmetry(angles: dict[str, JointAngle], joint: str) -> float | None:
-    """Absolute left-right difference in degrees, or None if either is unusable.
-
-    Useful as a **form** signal rather than a movement one: a large asymmetry in
-    a squat means the user is favouring one leg.
-
-    It must not be read as a clinical sign. It is also the first thing to
-    degrade when the subject turns, because the far limb foreshortens - so it
-    should only be consulted when `viewpoint_offset_degrees` is small.
-    """
     left = angles.get(f"left{joint}")
     right = angles.get(f"right{joint}")
     if left is None or right is None:

@@ -8,11 +8,6 @@ RELEASE_THRESHOLD = 0.015
 
 
 class JointAnchor:
-    """Holds each joint still while it is quiet, releases it when it moves.
-
-    Stateful per landmark, and safe to call with a changing set of landmarks:
-    anything not previously seen is adopted at its current position.
-    """
 
     def __init__(self, quiet: float = QUIET_THRESHOLD,
                  release: float = RELEASE_THRESHOLD) -> None:
@@ -25,14 +20,6 @@ class JointAnchor:
     def update(self, points: np.ndarray, torso: float,
                usable: np.ndarray | None = None,
                frame_size: tuple[int, int] | None = None) -> np.ndarray:
-        """Anchor this frame's joints. Returns the positions to use.
-
-        `frame_size` is `(width, height)`. It exists because the anchor runs
-        *after* the out-of-frame check, and holding a joint near the boundary
-        can place it a pixel or two outside - measured, 10 landmarks across 28
-        clips ended up 0.9 to 2.2 px past an edge, having already been passed
-        as drawable. Given the frame size, held positions are kept inside it.
-        """
         if torso <= 1e-6 or not np.isfinite(torso):
             return points
         if self._held is None or len(self._held) != len(points):

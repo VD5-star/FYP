@@ -1,75 +1,80 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:psybot_games/main.dart';
+import 'package:psybot_games/attend/game.dart';
+import 'package:psybot_games/core/shell.dart';
+import 'package:psybot_games/jigsaw/game.dart';
+import 'package:psybot_games/reach/game.dart';
+import 'package:psybot_games/reach/pose_source.dart';
+
+const List<Size> sizes = <Size>[
+  Size(800, 400),
+  Size(320, 480),
+  Size(400, 700),
+  Size(915, 412),
+  Size(640, 360),
+];
+
+void setSize(WidgetTester tester, Size s) {
+  tester.view.physicalSize = s;
+  tester.view.devicePixelRatio = 1.0;
+  addTearDown(tester.view.resetPhysicalSize);
+  addTearDown(tester.view.resetDevicePixelRatio);
+}
 
 void main() {
-  testWidgets('the home screen lists the three games', (
-    WidgetTester tester,
-  ) async {
-    await tester.pumpWidget(const PsybotApp());
-    await tester.pump();
+  final Map<String, Widget> games = <String, Widget>{
+    'jigsaw': const JigsawGame(sound: false),
+    'attend': AttendGame(onExit: () {}),
+    'reach': ReachGame(sound: false, poseSource: FakePoseSource()),
+  };
 
-    expect(find.text('psybot'), findsOneWidget);
-    expect(find.text('reach'), findsOneWidget);
-    expect(find.text('jigsaw'), findsOneWidget);
-    expect(find.text('attend'), findsOneWidget);
-    expect(find.text('nothing is scored, nothing is kept'), findsOneWidget);
-  });
-
-  testWidgets('each game opens without crashing', (
-    WidgetTester tester,
-  ) async {
-    for (final String name in <String>['jigsaw', 'attend']) {
-      await tester.pumpWidget(const PsybotApp());
-      await tester.pump();
-      await tester.tap(find.text(name));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 40));
-      expect(tester.takeException(), isNull, reason: name);
+  for (final MapEntry<String, Widget> g in games.entries) {
+    for (final Size s in sizes) {
+      testWidgets('${g.key} opens at ${s.width}x${s.height}', (
+        WidgetTester tester,
+      ) async {
+        setSize(tester, s);
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(body: SafeArea(child: g.value)),
+          ),
+        );
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 40));
+        expect(tester.takeException(), isNull);
+      });
     }
-  });
+  }
 
-  testWidgets('the home screen fits a short landscape phone', (
+  for (final Size s in sizes) {
+    testWidgets('home lists the three games at ${s.width}x${s.height}', (
+      WidgetTester tester,
+    ) async {
+      setSize(tester, s);
+      await tester.pumpWidget(const PsyBotApp());
+      await tester.pump();
+      for (final GameEntry e in gameEntries) {
+        expect(find.text(e.title), findsOneWidget);
+      }
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  testWidgets('a card opens its game and back returns home', (
     WidgetTester tester,
   ) async {
-    tester.view.physicalSize = const Size(800, 400);
-    tester.view.devicePixelRatio = 1.0;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
-
-    await tester.pumpWidget(const PsybotApp());
+    setSize(tester, const Size(412, 860));
+    await tester.pumpWidget(const PsyBotApp());
     await tester.pump();
-    expect(tester.takeException(), isNull);
-  });
-
-  testWidgets('the home screen fits a small phone', (
-    WidgetTester tester,
-  ) async {
-    tester.view.physicalSize = const Size(320, 480);
-    tester.view.devicePixelRatio = 1.0;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
-
-    await tester.pumpWidget(const PsybotApp());
+    await tester.tap(find.text('attend'));
     await tester.pump();
-    expect(tester.takeException(), isNull);
-  });
-
-  testWidgets('the home screen fits with large accessibility text', (
-    WidgetTester tester,
-  ) async {
-    tester.view.physicalSize = const Size(400, 700);
-    tester.view.devicePixelRatio = 1.0;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
-
-    await tester.pumpWidget(
-      MediaQuery(
-        data: const MediaQueryData(textScaler: TextScaler.linear(1.6)),
-        child: const PsybotApp(),
-      ),
-    );
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(find.byType(AttendGame), findsOneWidget);
+    final NavigatorState nav = tester.state(find.byType(Navigator));
+    nav.pop();
     await tester.pump();
-    expect(tester.takeException(), isNull);
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(find.byType(AttendGame), findsNothing);
+    expect(find.text('pick a game'), findsOneWidget);
   });
 }

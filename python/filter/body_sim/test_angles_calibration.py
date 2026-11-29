@@ -25,12 +25,6 @@ def check(condition: bool, message: str) -> None:
         _failures.append(message)
 
 def test_straight_limb_is_180_degrees() -> None:
-    """The convention the whole system depends on.
-
-    Interior angles, where 180 is straight. LearnOpenCV's widely-copied
-    thresholds are angles to the vertical instead, and mixing the conventions
-    produces thresholds wrong by 90 degrees.
-    """
     pts, vis = make_pose(knee_bend=0.0)
     angle = A.joint_angle(pts, vis, "leftHip", "leftKnee", "leftAnkle")
     check(angle is not None and abs(angle.degrees - 180.0) < 1.0,
@@ -45,10 +39,6 @@ def test_bent_limb_is_acute() -> None:
 
 
 def test_confidence_is_the_weakest_landmark() -> None:
-    """A mean would let two good landmarks disguise one the model is guessing.
-
-    The guessed landmark moves the angle just as much as the others do.
-    """
     pts, vis = make_pose()
     vis = vis.copy()
     vis[IDX["leftAnkle"]] = 0.2
@@ -62,12 +52,6 @@ def test_confidence_is_the_weakest_landmark() -> None:
 
 
 def test_unreliable_angles_reach_the_counter_as_none() -> None:
-    """The integration that makes occlusion harmless.
-
-    Measured in test_movement: 15% occlusion has no effect on counting, because
-    None is treated as absence of information rather than as a state. That only
-    holds if the angle layer actually produces None.
-    """
     counter = m.RepCounter(m.SQUAT)
     t = 0.0
     for i in range(60):
@@ -92,12 +76,6 @@ def test_all_angles_covers_the_tracked_joints() -> None:
 
 
 def test_side_tracker_holds_its_side_through_brief_occlusion() -> None:
-    """The defect this prevents.
-
-    Choosing the more confident side per frame sounds right and is wrong: left
-    and right differ by several degrees even in symmetric movement, so switching
-    mid-descent looks exactly like the user moving.
-    """
     tracker = A.SideTracker()
     pts, vis = make_pose()
 
@@ -168,13 +146,6 @@ def test_calibration_brackets_the_users_range() -> None:
 
 
 def test_calibration_helps_a_limited_user() -> None:
-    """The case this feature exists for.
-
-    Someone whose deepest squat is 115 degrees never crosses the default 100
-    degree threshold, so **nothing ever counts** and the app silently reports
-    they did nothing. For a mental-health application that is worse than
-    useless.
-    """
     limited_low, limited_high = 0.0, 0.70
 
     default_counter = m.RepCounter(m.SQUAT)
@@ -209,7 +180,6 @@ def test_calibration_helps_a_limited_user() -> None:
 
 
 def test_calibration_refuses_too_small_a_range() -> None:
-    """Failing loudly beats shipping a threshold inside the noise."""
     calibrator = C.RangeCalibrator("squat")
     _sweep(calibrator, 0.0, 0.08)
     result = calibrator.result()
@@ -238,19 +208,13 @@ def test_calibration_ignores_unreliable_frames() -> None:
 
 
 def test_calibration_survives_a_single_bad_frame() -> None:
-    """Percentiles rather than min/max.
-
-    A calibration error is permanent in a way a per-frame error is not: one bad
-    frame at the bottom of a squat would otherwise set the threshold for every
-    future session.
-    """
     clean = C.RangeCalibrator("squat")
     _sweep(clean, 0.0, 0.95)
     baseline = clean.result()
 
     spiked = C.RangeCalibrator("squat")
     _sweep(spiked, 0.0, 0.95)
-    spiked.add(5.0)      # an impossible angle from a limb swap
+    spiked.add(5.0)
     spiked.add(179.9)
     result = spiked.result()
 
@@ -286,10 +250,6 @@ def test_profile_falls_back_for_unknown_exercise() -> None:
 
 
 def test_corrupt_profile_does_not_crash() -> None:
-    """A corrupt profile means an uncalibrated user, not a crash.
-
-    That is a state the rest of the system already handles.
-    """
     with tempfile.TemporaryDirectory() as tmp:
         path = Path(tmp) / "bad.json"
         path.write_text("{ not json at all", encoding="utf-8")
@@ -305,7 +265,6 @@ def test_corrupt_profile_does_not_crash() -> None:
 
 
 def test_stored_profile_that_no_longer_validates_is_rejected() -> None:
-    """Rules can tighten between versions. Old profiles must not bypass them."""
     profile = C.UserProfile(exercises={
         "squat": {"down_below": 100.0, "up_above": 105.0,
                   "observed_min": 90.0, "observed_max": 115.0},
@@ -344,7 +303,7 @@ def main() -> int:
     for test in tests:
         try:
             test()
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             _failures.append(f"{test.__name__} raised {exc!r}")
 
     print(f"\n  {_passes} checks passed, {len(_failures)} failed")

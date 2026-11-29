@@ -6,12 +6,6 @@ import numpy as np
 
 
 def resample(sequence: list[float], length: int = 32) -> np.ndarray:
-    """Resamples a trajectory to a fixed length.
-
-    Repetitions differ in duration, and comparing raw sequences would confuse
-    "performed differently" with "performed slower". Resampling separates the
-    two: shape is compared here, and duration is reported separately.
-    """
     if not sequence:
         return np.zeros(length)
     data = np.asarray(sequence, dtype=np.float64)
@@ -24,20 +18,6 @@ def resample(sequence: list[float], length: int = 32) -> np.ndarray:
 
 def dtw_distance(a: np.ndarray, b: np.ndarray,
                  band: int | None = None) -> float:
-    """Dynamic time warping distance between two trajectories.
-
-
-    Two correct repetitions can be correctly shaped but differently paced -
-    someone may pause at the bottom on one and not the next. A pointwise
-    comparison counts that as a large error; DTW aligns them in time first, so
-    it measures *shape* difference rather than *timing* difference.
-
-
-    A Sakoe-Chiba band limits how far the alignment may stray from the
-    diagonal. Without it, DTW can match the start of one repetition to the end
-    of another and report a suspiciously good score for two unlike movements.
-    The band both prevents that and reduces the cost.
-    """
     n, m = len(a), len(b)
     if n == 0 or m == 0:
         return float('inf')
@@ -64,7 +44,6 @@ def dtw_distance(a: np.ndarray, b: np.ndarray,
 
 @dataclass
 class RepetitionRecord:
-    """One completed repetition, with enough to compare it against others."""
 
     angles: list[float] = field(default_factory=list)
     start_time: float = 0.0
@@ -76,7 +55,6 @@ class RepetitionRecord:
 
     @property
     def depth(self) -> float | None:
-        """The extreme reached, as the minimum angle."""
         return min(self.angles) if self.angles else None
 
     @property
@@ -88,7 +66,6 @@ class RepetitionRecord:
 
 @dataclass
 class FormReport:
-    """How a repetition compared with the reference."""
 
     similarity: float
     """0 to 1, where 1 is identical in shape to the reference."""
@@ -104,17 +81,6 @@ class FormReport:
 
 
 class FormAnalyser:
-    """Compares each completed repetition against a reference.
-
-
-    By default the **first completed repetition of the session** becomes the
-    reference. That is deliberate: comparing a person against themselves avoids
-    every problem with comparing them against a population - body proportions,
-    mobility, injury history, camera placement - none of which this engine can
-    see or should be judging.
-
-    A supplied reference can override it, for a guided programme.
-    """
 
     NOTABLE_DIFFERENCE = 0.25
 
@@ -133,11 +99,6 @@ class FormAnalyser:
     DISCARD_FIRST = True
 
     def add(self, record: RepetitionRecord) -> FormReport | None:
-        """Records a completed repetition and scores it.
-
-        Returns None until a reference exists, because inventing a score with
-        nothing to compare against would be fabricating information.
-        """
         if not record.angles:
             return None
 
@@ -189,12 +150,6 @@ class FormAnalyser:
 
     @property
     def consistency(self) -> float | None:
-        """How alike the session's repetitions were, 0 to 1.
-
-        More useful than any single score: consistency is visible to the user
-        as a meaningful property of their set, whereas one repetition's
-        similarity is mostly noise.
-        """
         if len(self.history) < 2:
             return None
 
@@ -219,12 +174,6 @@ class FormAnalyser:
 
 
 class RepetitionCollector:
-    """Accumulates the angle trajectory between repetition boundaries.
-
-    Sits alongside a counter: every frame's angle is offered here, and when the
-    counter reports a completed repetition the accumulated trajectory is closed
-    and handed to the analyser.
-    """
 
     def __init__(self) -> None:
         self._angles: list[float] = []
@@ -238,11 +187,6 @@ class RepetitionCollector:
         self._angles.append(angle)
 
     def close(self, timestamp: float) -> RepetitionRecord | None:
-        """Ends the current repetition and returns it.
-
-        Returns None when too few frames were collected to describe a movement -
-        a three-frame "repetition" is not something to score.
-        """
         if len(self._angles) < 8 or self._start is None:
             self._angles = []
             self._start = None

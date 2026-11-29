@@ -1,19 +1,15 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:psybot_games/core/zones.dart';
 import 'package:psybot_games/reach/cameras.dart';
 import 'package:psybot_games/reach/logic.dart';
 import 'package:psybot_games/reach/pose_source.dart';
-
-const double w = 1280;
-const double h = 720;
 
 CameraChoice cam(String id, CameraFacing facing, int index) =>
     CameraChoice(id: id, facing: facing, index: index);
 
 List<CameraChoice> get pair => <CameraChoice>[
-      cam('back0', CameraFacing.back, 0),
-      cam('front0', CameraFacing.front, 1),
-    ];
+  cam('back0', CameraFacing.back, 0),
+  cam('front0', CameraFacing.front, 1),
+];
 
 void main() {
   group('choosing which camera watches you', () {
@@ -72,68 +68,27 @@ void main() {
     });
   });
 
-  group('the camera button only shows when there is a choice', () {
-    test('one camera means no button', () {
-      final ReachLogic logic = ReachLogic(width: w, height: h);
+  group('the camera choice only shows when there is a choice', () {
+    test('one camera means no choice', () {
+      final ReachLogic logic = ReachLogic();
       logic.setCameras(<CameraChoice>[cam('only', CameraFacing.front, 0)], 0);
       expect(logic.hasCameraChoice, isFalse);
-      expect(logic.zones['camera'], isNull);
     });
 
-    test('no camera at all means no button', () {
-      final ReachLogic logic = ReachLogic(width: w, height: h);
+    test('no camera at all means no choice', () {
+      final ReachLogic logic = ReachLogic();
       logic.setCameras(const <CameraChoice>[], -1);
       expect(logic.hasCameraChoice, isFalse);
-      expect(logic.zones['camera'], isNull);
     });
 
-    test('two cameras give a button you can actually press', () {
-      final ReachLogic logic = ReachLogic(width: w, height: h);
+    test('two cameras give a choice', () {
+      final ReachLogic logic = ReachLogic();
       logic.setCameras(pair, 1);
       expect(logic.hasCameraChoice, isTrue);
-      final Zone? z = logic.zones['camera'];
-      expect(z, isNotNull);
-      expect(z!.w, greaterThanOrEqualTo(touchMin));
-      expect(z.h, greaterThanOrEqualTo(touchMin));
-      expect(logic.zones.at(z.cx, z.cy), 'camera');
-    });
-
-    test('the button sits on screen at every size', () {
-      for (final List<double> size in <List<double>>[
-        <double>[640, 480],
-        <double>[1280, 720],
-        <double>[1920, 1080],
-      ]) {
-        final ReachLogic logic =
-            ReachLogic(width: size[0], height: size[1]);
-        logic.setCameras(pair, 1);
-        final Zone? z = logic.zones['camera'];
-        expect(z, isNotNull, reason: 'missing at ${size[0]}x${size[1]}');
-        expect(z!.x, greaterThanOrEqualTo(0.0));
-        expect(z.y, greaterThanOrEqualTo(0.0));
-        expect(z.x1, lessThanOrEqualTo(size[0]));
-        expect(z.y1, lessThanOrEqualTo(size[1]));
-      }
-    });
-
-    test('the button never covers begin at any size', () {
-      for (final List<double> size in <List<double>>[
-        <double>[640, 480],
-        <double>[1280, 720],
-        <double>[1920, 1080],
-      ]) {
-        final ReachLogic logic =
-            ReachLogic(width: size[0], height: size[1]);
-        logic.setCameras(pair, 1);
-        final Zone begin = logic.zones['begin']!;
-        final Zone camera = logic.zones['camera']!;
-        expect(camera.y, greaterThanOrEqualTo(begin.y1),
-            reason: 'overlap at x');
-      }
     });
 
     test('the label says which camera is live', () {
-      final ReachLogic logic = ReachLogic(width: w, height: h);
+      final ReachLogic logic = ReachLogic();
       logic.setCameras(pair, 1);
       expect(logic.cameraLabel, 'front');
       logic.setCameras(pair, 0);
@@ -143,7 +98,7 @@ void main() {
 
   group('pressing the button switches camera', () {
     test('it moves to the next camera and tells the source', () async {
-      final ReachLogic logic = ReachLogic(width: w, height: h);
+      final ReachLogic logic = ReachLogic();
       logic.setCameras(pair, 1);
       final List<int> asked = <int>[];
       logic.onPickCamera = (int i) async {
@@ -157,7 +112,7 @@ void main() {
     });
 
     test('a camera that refuses to open is not selected', () async {
-      final ReachLogic logic = ReachLogic(width: w, height: h);
+      final ReachLogic logic = ReachLogic();
       logic.setCameras(pair, 1);
       logic.onPickCamera = (int i) async => false;
       await logic.cycleCamera();
@@ -166,7 +121,7 @@ void main() {
     });
 
     test('switching clears the tracker so no pose carries over', () async {
-      final ReachLogic logic = ReachLogic(width: w, height: h);
+      final ReachLogic logic = ReachLogic();
       logic.setCameras(pair, 1);
       logic.onPickCamera = (int i) async => true;
       await logic.cycleCamera();
@@ -175,7 +130,7 @@ void main() {
     });
 
     test('with one camera pressing does nothing', () async {
-      final ReachLogic logic = ReachLogic(width: w, height: h);
+      final ReachLogic logic = ReachLogic();
       logic.setCameras(<CameraChoice>[cam('only', CameraFacing.front, 0)], 0);
       var called = false;
       logic.onPickCamera = (int i) async {
@@ -184,15 +139,6 @@ void main() {
       };
       await logic.cycleCamera();
       expect(called, isFalse);
-      expect(logic.cameraIndex, 0);
-    });
-
-    test('the tap routes through the menu handler', () async {
-      final ReachLogic logic = ReachLogic(width: w, height: h);
-      logic.setCameras(pair, 1);
-      logic.onPickCamera = (int i) async => true;
-      logic.tapMenu('camera');
-      await Future<void>.delayed(Duration.zero);
       expect(logic.cameraIndex, 0);
     });
   });

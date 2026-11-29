@@ -6,9 +6,9 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 
-import '../core/adaptive.dart';
-import '../core/hardware_volume.dart';
 import '../core/paint.dart';
+import '../core/synth.dart';
+import '../core/ui.dart';
 import 'audio.dart';
 import 'board.dart';
 import 'draw.dart';
@@ -16,6 +16,7 @@ import 'logic.dart';
 import 'own_photo.dart';
 import 'pieces.dart';
 import 'raster.dart';
+import 'screens.dart';
 
 class ArtRequest {
   const ArtRequest(this.name, this.w, this.h);
@@ -121,10 +122,10 @@ class JigsawGame extends StatefulWidget {
   final bool sound;
 
   @override
-  State<JigsawGame> createState() => _JigsawGameState();
+  State<JigsawGame> createState() => JigsawGameState();
 }
 
-class _JigsawGameState extends State<JigsawGame>
+class JigsawGameState extends State<JigsawGame>
     with SingleTickerProviderStateMixin {
   late final JigsawLogic logic;
   late final Ticker _ticker;
@@ -133,20 +134,20 @@ class _JigsawGameState extends State<JigsawGame>
   JigsawAudio? audio;
   List<PieceArt?> pieceArt = <PieceArt?>[];
   ui.Image? reference;
-  ui.Image? setupThumb;
+  ui.Image? ownThumb;
   final Map<String, ui.Image> thumbs = <String, ui.Image>{};
-  final Set<String> _warming = <String>{};
   int _boardStamp = 0;
   double _last = 0.0;
-  Size _size = Size.zero;
   bool building = false;
+  bool _doneShown = false;
 
   @override
   void initState() {
     super.initState();
     logic = JigsawLogic(seed: widget.seed);
-    logic.onChange = () => setState(() {});
-    logic.onVolume = (int v) => audio?.setVolume(v);
+    logic.onChange = () {
+      if (mounted) setState(() {});
+    };
     logic.onPlaceSound = (double f, double pan) =>
         audio?.place(doneFrac: f, pan: pan);
     logic.onDoneSound = () => audio?.done();
@@ -159,7 +160,7 @@ class _JigsawGameState extends State<JigsawGame>
 
   Future<void> _startAsync() async {
     if (building) return;
-    building = true;
+    setState(() => building = true);
     final Layout l = logic.layout();
     final int side = logic.side;
     final String style = logic.style;
@@ -213,22 +214,24 @@ class _JigsawGameState extends State<JigsawGame>
       final Board b = Board(
         cut: cut,
         pieces: ps,
-        originX: (logic.w - img.w) ~/ 2,
-        originY: 52,
+        originX: logic.originX(img),
+        originY: logic.originY(img),
         tray: l.tray,
+        trayScale: logic.trayScaleFor(img, side),
       );
       b.scatter(seed: seed);
-      setState(() => logic.startWith(img, b));
-      _after();
+      _doneShown = false;
+      logic.startWith(img, b);
+      await _syncBoard();
     } finally {
-      building = false;
+      if (mounted) setState(() => building = false);
     }
   }
 
   Future<void> _initAudio() async {
     final JigsawAudio a = JigsawAudio(seed: widget.seed ?? 0);
     await a.load();
-    a.setVolume(logic.volume);
+    a.setVolume(volDefault);
     if (mounted) audio = a;
   }
 
@@ -241,7 +244,7 @@ class _JigsawGameState extends State<JigsawGame>
       p?.image.dispose();
     }
     reference?.dispose();
-    setupThumb?.dispose();
+    ownThumb?.dispose();
     for (final ui.Image i in thumbs.values) {
       i.dispose();
     }
@@ -252,16 +255,18 @@ class _JigsawGameState extends State<JigsawGame>
     final double now = d.inMicroseconds / 1000000.0;
     final double dt = _last == 0.0 ? 0.0 : now - _last;
     _last = now;
-    final bool wasDone = logic.doneAt > 0.0;
     logic.step(now, dt);
-    if (logic.doneAt > 0.0 != wasDone) setState(() {});
-    _tick.value = _tick.value + 1;
+    if (logic.solvedView() && !_doneShown) {
+      _doneShown = true;
+      setState(() {});
+    }
+    if (logic.page == pageGame) _tick.value = _tick.value + 1;
   }
 
   Future<void> _buildThumbs() async {
     for (final String n in logic.names) {
       if (thumbs.containsKey(n)) continue;
-      final Raster r = await renderArtAsync(n, 260, 162);
+      final Raster r = await renderArtAsync(n, 720, 480);
       final ui.Image img = await imageFromPixels(r.rgba, r.w, r.h);
       if (!mounted) {
         img.dispose();
@@ -269,19 +274,6 @@ class _JigsawGameState extends State<JigsawGame>
       }
       setState(() => thumbs[n] = img);
     }
-  }
-
-  void _warm(String name) {
-    final Layout l = logic.layout();
-    final String key = '$name:${l.areaW}:${l.areaH}';
-    if (logic.artReady(name, l.areaW, l.areaH)) return;
-    if (_warming.contains(key)) return;
-    _warming.add(key);
-    renderArtAsync(name, l.areaW, l.areaH).then((Raster r) {
-      _warming.remove(key);
-      if (!mounted) return;
-      logic.cacheArt(name, l.areaW, l.areaH, r);
-    });
   }
 
   Future<void> _syncBoard() async {
@@ -306,10 +298,11 @@ class _JigsawGameState extends State<JigsawGame>
       final Piece p = b.pieces[i];
       final Uint8List rgba = Uint8List(p.w * p.h * 4);
       for (int k = 0; k < p.w * p.h; k++) {
-        rgba[k * 4] = p.sprite.rgba[k * 4];
-        rgba[k * 4 + 1] = p.sprite.rgba[k * 4 + 1];
-        rgba[k * 4 + 2] = p.sprite.rgba[k * 4 + 2];
-        rgba[k * 4 + 3] = p.alpha[k];
+        final int a = p.alpha[k];
+        rgba[k * 4] = (p.sprite.rgba[k * 4] * a + 127) ~/ 255;
+        rgba[k * 4 + 1] = (p.sprite.rgba[k * 4 + 1] * a + 127) ~/ 255;
+        rgba[k * 4 + 2] = (p.sprite.rgba[k * 4 + 2] * a + 127) ~/ 255;
+        rgba[k * 4 + 3] = a;
       }
       made[i] = PieceArt(await imageFromPixels(rgba, p.w, p.h), p.w, p.h);
     }
@@ -322,121 +315,357 @@ class _JigsawGameState extends State<JigsawGame>
     setState(() => pieceArt = made);
   }
 
-  Future<void> _syncSetupThumb() async {
-    if (logic.page != pageSetup) return;
+  Future<void> _pickOwn() async {
+    await logic.chooseOwn();
     final Raster? c = logic.custom;
-    if (c != null) {
-      setupThumb?.dispose();
-      setupThumb = await imageFromPixels(c.rgba, c.w, c.h);
-      if (mounted) setState(() {});
+    if (c == null) return;
+    final ui.Image img = await imageFromPixels(c.rgba, c.w, c.h);
+    if (!mounted) {
+      img.dispose();
       return;
     }
-    final ui.Image? t = thumbs[logic.names[logic.pick]];
-    if (t != null && setupThumb != t) {
-      setupThumb = t;
-      if (mounted) setState(() {});
-    }
+    ownThumb?.dispose();
+    setState(() => ownThumb = img);
   }
 
-  void _after() {
+  void _go(VoidCallback f) {
+    setState(f);
     _syncBoard();
-    _syncSetupThumb();
-    if (logic.page == pagePick || logic.page == pageSetup) {
-      if (logic.custom == null) _warm(logic.names[logic.pick]);
+  }
+
+  Future<void> _pause() async {
+    setState(logic.openPause);
+    final String? key = await showActionSheet(
+      context,
+      jigsawLook,
+      'paused',
+      const <SheetAction>[
+        SheetAction(
+          'resume',
+          'keep going',
+          Icons.play_arrow_rounded,
+          lead: true,
+        ),
+        SheetAction('shuffle', 'tidy the loose pieces', Icons.shuffle_rounded),
+        SheetAction('again', 'start over', Icons.refresh_rounded),
+        SheetAction(
+          'home',
+          'choose another picture',
+          Icons.photo_library_outlined,
+        ),
+      ],
+    );
+    if (!mounted) return;
+    if (key == 'shuffle') {
+      setState(logic.shuffle);
+    } else if (key == 'again') {
+      logic.closePause();
+      logic.again();
+    } else if (key == 'home') {
+      _go(logic.toMenu);
+    } else {
+      setState(logic.closePause);
     }
   }
 
-  void _down(PointerDownEvent e) {
-    setState(() => logic.pointerDown(e.localPosition.dx, e.localPosition.dy));
-    _after();
+  void _onBack() {
+    if (logic.page == pageSetup) {
+      _go(logic.toMenu);
+    } else if (logic.page == pageGame && !logic.solvedView()) {
+      _pause();
+    } else if (logic.page == pageGame) {
+      _go(logic.toMenu);
+    }
   }
 
-  void _move(PointerMoveEvent e) {
-    logic.pointerMove(e.localPosition.dx, e.localPosition.dy);
-  }
-
-  void _up(PointerUpEvent e) {
-    setState(() => logic.pointerUp(e.localPosition.dx, e.localPosition.dy));
-    _after();
-  }
-
-  void _hardwareVolume(int d) {
-    final int next = (logic.volume + d).clamp(0, 100);
-    logic.setVolumeValue(next);
-    audio?.setVolume(next);
-    setState(() {});
-  }
+  Offset _phys(Offset o) => o * (logic.scale / logic.view);
 
   @override
   Widget build(BuildContext context) {
-    return HardwareVolume(
-      onVolume: _hardwareVolume,
-      child: LayoutBuilder(
-        builder: (BuildContext context, BoxConstraints c) {
-          final Size s = Size(c.maxWidth, c.maxHeight);
-          if (s != _size && s.width > 0 && s.height > 0) {
-            _size = s;
-            final int sw = s.width.toInt();
-            final int sh = s.height.toInt();
-            final int autoSide = Adaptive.jigsawSideForWidth(
-                s.width, s.height);
-            WidgetsBinding.instance.addPostFrameCallback((_) {
-              if (!mounted) return;
-              final bool shouldAuto = logic.board == null &&
-                  logic.custom == null &&
-                  logic.page == pagePick;
-              if (shouldAuto &&
-                  autoSide != logic.side &&
-                  (sw < 500 || sw > 900)) {
-                logic.side = autoSide;
-              }
-              setState(() => logic.resize(sw, sh));
-            });
-          }
-          return MediaQuery(
-            data: MediaQuery.of(context).copyWith(
-              textScaler: TextScaler.linear(
-                  (Adaptive.scale(context) * 0.97).clamp(0.85, 1.18)),
-            ),
-            child: Listener(
-              behavior: HitTestBehavior.opaque,
-              onPointerDown: _down,
-              onPointerMove: _move,
-              onPointerUp: _up,
-              onPointerCancel: (PointerCancelEvent e) =>
-                  logic.pointerUp(e.localPosition.dx, e.localPosition.dy),
-              child: CustomPaint(
-                size: s,
-                painter: JigsawPainter(
-                  logic: logic,
-                  now: _last,
-                  pieceArt: pieceArt,
-                  reference: reference,
-                  thumbs: thumbs,
-                  setupThumb: setupThumb,
-                  repaint: _tick,
-                ),
-              ),
-            ),
-          );
-        },
+    final double dpr = MediaQuery.devicePixelRatioOf(context);
+    return PopScope(
+      canPop: logic.page == pagePick,
+      onPopInvokedWithResult: (bool did, Object? _) {
+        if (!did) _onBack();
+      },
+      child: Backdrop(
+        look: jigsawLook,
+        child: LayoutBuilder(
+          builder: (BuildContext context, BoxConstraints c) {
+            logic.resize(
+              (c.maxWidth * dpr).round(),
+              (c.maxHeight * dpr).round(),
+              dpr: dpr,
+            );
+            if (logic.page == pagePick) return _pickScreen();
+            if (logic.page == pageSetup) return _setupScreen(c);
+            return _gameScreen(c);
+          },
+        ),
       ),
     );
   }
-}
 
-class JigsawApp extends StatelessWidget {
-  const JigsawApp({super.key});
+  Widget _pickScreen() {
+    return CustomScrollView(
+      slivers: <Widget>[
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(24, 28, 24, 6),
+            child: Text(
+              'jigsaw',
+              style: TextStyle(
+                color: jigsawLook.text,
+                fontSize: 34,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
+        ),
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(24, 0, 24, 20),
+            child: Text(
+              'pick a picture',
+              style: TextStyle(color: jigsawLook.faint, fontSize: 16),
+            ),
+          ),
+        ),
+        SliverPadding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+          sliver: SliverToBoxAdapter(child: OwnPhotoCard(onTap: _pickOwn)),
+        ),
+        SliverPadding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+          sliver: SliverGrid.builder(
+            gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+              maxCrossAxisExtent: 440,
+              childAspectRatio: 3 / 2,
+              mainAxisSpacing: 16,
+              crossAxisSpacing: 16,
+            ),
+            itemCount: logic.names.length,
+            itemBuilder: (BuildContext context, int i) {
+              final String n = logic.names[i];
+              return PictureCard(
+                key: ValueKey<String>(n),
+                image: thumbs[n],
+                label: n,
+                onTap: () => _go(() => logic.choosePicture(i)),
+              );
+            },
+          ),
+        ),
+      ],
+    );
+  }
 
-  @override
-  Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'jigsaw',
-      debugShowCheckedModeBanner: false,
-      home: const Scaffold(
-        backgroundColor: Color(0xFF222A2A),
-        body: JigsawGame(),
+  Widget _setupScreen(BoxConstraints c) {
+    final Layout l = logic.layout();
+    final List<int> opts = logic.sizeOptions();
+    final int side = logic.side;
+    final List<String> words = pieceShape(side * side);
+    final bool own = logic.custom != null;
+    final ui.Image? preview = own ? ownThumb : thumbs[logic.names[logic.pick]];
+    final bool wide = c.maxWidth > c.maxHeight;
+    final double panelW = wide
+        ? (c.maxWidth * 0.48).clamp(320.0, 460.0)
+        : c.maxWidth;
+    final double chipW = (panelW - 40 - 30) / 4;
+    final Widget picture = ClipRRect(
+      borderRadius: BorderRadius.circular(20),
+      child: AspectRatio(
+        aspectRatio: l.areaW / l.areaH,
+        child: preview == null
+            ? ColoredBox(color: jigsawLook.surface)
+            : RawImage(
+                image: preview,
+                fit: BoxFit.cover,
+                filterQuality: FilterQuality.medium,
+              ),
       ),
+    );
+    final List<Widget> options = <Widget>[
+      SectionLabel('PIECES', look: jigsawLook),
+      Wrap(
+        spacing: 10,
+        runSpacing: 10,
+        children: <Widget>[
+          for (final int s in opts)
+            SizedBox(
+              width: chipW,
+              child: ChoiceTile(
+                look: jigsawLook,
+                title: '${s * s}',
+                selected: s == side,
+                onTap: () => setState(() => logic.side = s),
+              ),
+            ),
+        ],
+      ),
+      const SizedBox(height: 10),
+      Text(
+        '${words[0]}, ${words[1]}',
+        style: TextStyle(color: jigsawLook.dim, fontSize: 15),
+      ),
+      const SizedBox(height: 24),
+      SectionLabel('EDGES', look: jigsawLook),
+      Row(
+        children: <Widget>[
+          Expanded(
+            child: ChoiceTile(
+              look: jigsawLook,
+              icon: Icons.grid_view_rounded,
+              title: 'straight',
+              subtitle: 'plain squares',
+              selected: logic.style == styleSquare,
+              onTap: () => setState(() => logic.style = styleSquare),
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: ChoiceTile(
+              look: jigsawLook,
+              icon: Icons.extension_rounded,
+              title: 'interlocking',
+              subtitle: 'tabs that hook',
+              selected: logic.style == styleInterlock,
+              onTap: () => setState(() => logic.style = styleInterlock),
+            ),
+          ),
+        ],
+      ),
+    ];
+    final Widget start = Padding(
+      padding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
+      child: BigButton(
+        look: jigsawLook,
+        label: 'start',
+        busy: building,
+        onTap: logic.again,
+      ),
+    );
+    final Widget bar = TopBar(
+      look: jigsawLook,
+      title: own ? 'your photo' : logic.names[logic.pick],
+      onBack: () => _go(logic.toMenu),
+    );
+    if (wide) {
+      return Column(
+        children: <Widget>[
+          bar,
+          Expanded(
+            child: Row(
+              children: <Widget>[
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 4, 8, 20),
+                    child: Center(child: picture),
+                  ),
+                ),
+                SizedBox(
+                  width: panelW,
+                  child: Column(
+                    children: <Widget>[
+                      Expanded(
+                        child: ListView(
+                          padding: const EdgeInsets.fromLTRB(20, 4, 20, 8),
+                          children: options,
+                        ),
+                      ),
+                      start,
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      );
+    }
+    return Column(
+      children: <Widget>[
+        bar,
+        Expanded(
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
+            children: <Widget>[
+              Center(
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(maxHeight: c.maxHeight * 0.30),
+                  child: picture,
+                ),
+              ),
+              const SizedBox(height: 24),
+              ...options,
+            ],
+          ),
+        ),
+        start,
+      ],
+    );
+  }
+
+  Widget _gameScreen(BoxConstraints c) {
+    final Board? b = logic.board;
+    return Stack(
+      children: <Widget>[
+        Positioned.fill(
+          child: Listener(
+            behavior: HitTestBehavior.opaque,
+            onPointerDown: (PointerDownEvent e) {
+              final Offset p = _phys(e.localPosition);
+              logic.pointerDown(p.dx, p.dy);
+            },
+            onPointerMove: (PointerMoveEvent e) {
+              final Offset p = _phys(e.localPosition);
+              logic.pointerMove(p.dx, p.dy);
+            },
+            onPointerUp: (PointerUpEvent e) {
+              final Offset p = _phys(e.localPosition);
+              logic.pointerUp(p.dx, p.dy);
+              setState(() {});
+            },
+            onPointerCancel: (PointerCancelEvent e) {
+              final Offset p = _phys(e.localPosition);
+              logic.pointerUp(p.dx, p.dy);
+            },
+            child: CustomPaint(
+              size: Size(c.maxWidth, c.maxHeight),
+              painter: JigsawPainter(
+                logic: logic,
+                pieceArt: pieceArt,
+                reference: reference,
+                repaint: _tick,
+              ),
+            ),
+          ),
+        ),
+        Positioned(
+          left: 0,
+          right: 0,
+          top: 0,
+          child: TopBar(
+            look: jigsawLook,
+            title: b == null ? '' : '${b.done} of ${b.total}',
+            trailing: logic.solvedView()
+                ? null
+                : RoundIcon(
+                    look: jigsawLook,
+                    icon: Icons.pause_rounded,
+                    onTap: _pause,
+                  ),
+          ),
+        ),
+        if (logic.solvedView())
+          Positioned.fill(
+            child: DoneCard(
+              busy: building,
+              onAgain: logic.again,
+              onPictures: () => _go(logic.toMenu),
+            ),
+          ),
+      ],
     );
   }
 }

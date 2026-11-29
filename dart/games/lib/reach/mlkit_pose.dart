@@ -9,19 +9,20 @@ import 'angles.dart';
 import 'cameras.dart';
 import 'points.dart';
 import 'pose_source.dart';
+import 'view.dart';
 
 bool get poseSupported => Platform.isAndroid || Platform.isIOS;
 
 PoseSource createPoseSource() {
   if (!poseSupported) {
     return UnsupportedPoseSource(
-        'tracking needs a phone, this build has no camera pose');
+      'tracking needs a phone, this build has no camera pose',
+    );
   }
   return MlKitPoseSource();
 }
 
-const Map<PoseLandmarkType, String> landmarkNameOf =
-    <PoseLandmarkType, String>{
+const Map<PoseLandmarkType, String> landmarkNameOf = <PoseLandmarkType, String>{
   PoseLandmarkType.nose: 'nose',
   PoseLandmarkType.leftEyeInner: 'leftEyeInner',
   PoseLandmarkType.leftEye: 'leftEye',
@@ -63,8 +64,13 @@ int slotFor(PoseLandmarkType type) {
   return idx[name] ?? -1;
 }
 
-PoseFrame frameFromPose(Pose pose, double width, double height,
-    double timestamp, {bool mirror = true}) {
+PoseFrame frameFromPose(
+  Pose pose,
+  double width,
+  double height,
+  double timestamp, {
+  bool mirror = true,
+}) {
   final Points points = Points.nan(landmarkCount);
   final List<double> visibility = List<double>.filled(landmarkCount, 0.0);
   pose.landmarks.forEach((PoseLandmarkType type, PoseLandmark mark) {
@@ -118,11 +124,13 @@ CameraFacing facingOf(CameraLensDirection lens) {
 List<CameraChoice> choicesFrom(List<CameraDescription> found) {
   final List<CameraChoice> out = <CameraChoice>[];
   for (int i = 0; i < found.length; i++) {
-    out.add(CameraChoice(
-      id: found[i].name,
-      facing: facingOf(found[i].lensDirection),
-      index: i,
-    ));
+    out.add(
+      CameraChoice(
+        id: found[i].name,
+        facing: facingOf(found[i].lensDirection),
+        index: i,
+      ),
+    );
   }
   return out;
 }
@@ -160,6 +168,21 @@ class MlKitPoseSource implements PoseSource {
 
   CameraController? get controller => _controller;
 
+  List<double>? get previewSize {
+    final CameraController? c = _controller;
+    final CameraDescription? d = _description;
+    if (c == null || d == null || !c.value.isInitialized) return null;
+    final Size? s = c.value.previewSize;
+    if (s == null) return null;
+    return uprightSize(s.width, s.height, _turn(c, d));
+  }
+
+  int _turn(CameraController c, CameraDescription d) => turnFor(
+    d.sensorOrientation,
+    c.value.deviceOrientation.index * 90,
+    front: d.lensDirection == CameraLensDirection.front,
+  );
+
   @override
   PoseFrame? get latest => _latest;
 
@@ -171,6 +194,11 @@ class MlKitPoseSource implements PoseSource {
 
   bool get mirroring {
     if (_cameraIndex < 0 || _cameraIndex >= _cameras.length) return mirror;
+    return _cameras[_cameraIndex].mirrored;
+  }
+
+  bool get previewMirrored {
+    if (_cameraIndex < 0 || _cameraIndex >= _cameras.length) return false;
     return _cameras[_cameraIndex].mirrored;
   }
 
@@ -224,6 +252,7 @@ class MlKitPoseSource implements PoseSource {
       final CameraController controller = CameraController(
         desc,
         ResolutionPreset.medium,
+        fps: 15,
         enableAudio: false,
         imageFormatGroup: Platform.isIOS
             ? ImageFormatGroup.bgra8888
@@ -250,9 +279,11 @@ class MlKitPoseSource implements PoseSource {
 
   Future<void> _process(CameraImage image) async {
     final CameraDescription? desc = _description;
-    if (desc == null) return;
+    final CameraController? c = _controller;
+    if (desc == null || c == null) return;
+    final int turn = _turn(c, desc);
     try {
-      final InputImage? input = _toInput(image, desc);
+      final InputImage? input = _toInput(image, turn);
       if (input == null) return;
       final List<Pose> poses = await _detector.processImage(input);
       if (poses.isEmpty) {
@@ -263,21 +294,25 @@ class MlKitPoseSource implements PoseSource {
       final double t = origin == null
           ? 0.0
           : DateTime.now().difference(origin).inMicroseconds / 1e6;
-      _latest = frameFromPose(poses.first, image.width.toDouble(),
-          image.height.toDouble(), t, mirror: mirroring);
+      final List<double> up = uprightSize(
+        image.width.toDouble(),
+        image.height.toDouble(),
+        turn,
+      );
+      _latest = frameFromPose(poses.first, up[0], up[1], t, mirror: mirroring);
     } catch (_) {
       _latest = null;
     }
   }
 
-  InputImage? _toInput(CameraImage image, CameraDescription desc) {
+  InputImage? _toInput(CameraImage image, int turn) {
     final Uint8List bytes = _bytesOf(image);
     if (bytes.isEmpty) return null;
     return InputImage.fromBytes(
       bytes: bytes,
       metadata: InputImageMetadata(
         size: Size(image.width.toDouble(), image.height.toDouble()),
-        rotation: rotationOf(desc.sensorOrientation),
+        rotation: rotationOf(turn),
         format: formatOf(image),
         bytesPerRow: image.planes.isEmpty
             ? image.width

@@ -7,7 +7,6 @@ from reliability import SignedVelocity
 
 @dataclass
 class Turnaround:
-    """A detected direction reversal."""
 
     timestamp: float
     at_maximum: bool
@@ -29,7 +28,6 @@ class Turnaround:
 
 @dataclass
 class VelocityRepResult:
-    """What the detector saw on this frame."""
 
     completed: bool = False
     count: int = 0
@@ -43,25 +41,6 @@ class VelocityRepResult:
 
 
 class VelocityRepCounter:
-    """Counts repetitions from direction reversals in a joint angle.
-
-
-    A repetition is *two* reversals: down then up. Counting single reversals
-    would double-count. So a completed repetition is recorded when the signal
-    returns to the same kind of extreme it started from, having passed through
-    the opposite one.
-
-
-    Three guards, each addressing a different failure:
-
-    - **`min_travel`** — the signal must have moved a meaningful distance since
-      the last reversal. Expressed in degrees but applied to *relative* travel,
-      so it does not encode any assumption about the user's range.
-    - **`min_speed`** — the velocity must have been genuinely non-zero before
-      reversing. A signal hovering at zero crosses sign endlessly through noise.
-    - **`min_interval`** — two reversals cannot be closer together than a human
-      can move.
-    """
 
     def __init__(self, min_travel: float = 25.0, min_speed: float = 15.0,
                  min_interval: float = 0.25) -> None:
@@ -98,7 +77,6 @@ class VelocityRepCounter:
         self._first_value: float | None = None
 
     def update(self, angle: float | None, timestamp: float) -> VelocityRepResult:
-        """Feed one frame's joint angle."""
         rate = self._velocity.update(angle, timestamp)
 
         if angle is None or rate is None:
@@ -172,7 +150,7 @@ class VelocityRepCounter:
         completed = False
         depth = None
 
-        if self._resting_extreme is None:  # pragma: no cover - set on first motion
+        if self._resting_extreme is None:
             self._resting_extreme = reversed_at_maximum
         elif reversed_at_maximum != self._resting_extreme:
             self.count += 1

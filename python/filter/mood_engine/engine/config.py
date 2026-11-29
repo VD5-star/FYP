@@ -5,10 +5,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
-REPO_ROOT = PROJECT_ROOT.parent.parent.parent
-FIT_DIR = REPO_ROOT / "fit"
-ASSETS_DIR = FIT_DIR
-MODELS_DIR = FIT_DIR / "models"
+ASSETS_DIR = PROJECT_ROOT.parent.parent.parent / "fit"
+MODELS_DIR = ASSETS_DIR / "models"
 DATA_DIR = PROJECT_ROOT / "data"
 FACES_DIR = DATA_DIR / "faces"
 DB_PATH = DATA_DIR / "mood_engine.db"

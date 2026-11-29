@@ -9,7 +9,6 @@ from reliability import VelocityTracker
 
 @dataclass
 class HoldEvent:
-    """A completed hold."""
 
     duration: float
     """Seconds the position was held."""
@@ -28,7 +27,6 @@ class HoldEvent:
 
 @dataclass
 class HoldState:
-    """What the detector currently sees."""
 
     holding: bool
     elapsed: float = 0.0
@@ -42,16 +40,6 @@ class HoldState:
 
 
 class HoldDetector:
-    """Times how long a position is held still.
-
-
-    A momentary twitch should not reset a twenty-five second hold. Real holds
-    include small corrections — a wobble, a rebalancing — and a detector that
-    abandons on the first one would be unusable in practice.
-
-    So movement above the threshold starts a countdown rather than ending the
-    hold immediately. Only sustained movement ends it.
-    """
 
     def __init__(self, max_speed: float = 0.85,
                  min_duration: float = 3.0,
@@ -197,7 +185,6 @@ class HoldDetector:
         return event
 
     def finish(self, timestamp: float) -> HoldEvent | None:
-        """Closes an in-progress hold, for when a session ends mid-hold."""
         return self._finish(timestamp)
 
     def _elapsed(self, timestamp: float) -> float:
@@ -220,13 +207,6 @@ class HoldDetector:
 
 @dataclass
 class Exercise:
-    """Everything the engine needs to track one movement.
-
-    Presets exist so that adding an exercise is a data change rather than a
-    code change. The set below is deliberately small: each entry names a joint
-    that is reliably visible from a phone placed in front of the user, which
-    rules out most of what a gym app would offer.
-    """
 
     name: str
     joint: str
@@ -244,7 +224,6 @@ class Exercise:
     description: str = ''
 
     def config(self):
-        """The hysteresis thresholds, for `reps` exercises."""
         from movement import HysteresisConfig
         return HysteresisConfig(
             name=self.name,

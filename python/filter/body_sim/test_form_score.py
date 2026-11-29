@@ -27,7 +27,6 @@ def check(condition: bool, message: str) -> None:
 
 
 def rep_angles(depth: float, frames: int = 36) -> list[float]:
-    """One smooth repetition's worth of knee angles."""
     return [
         knee_angle(make_pose(
             knee_bend=depth * (math.sin(2 * math.pi * i / frames
@@ -46,24 +45,6 @@ def record_for(depth: float, frames: int = 36,
     )
 
 def test_resample_separates_shape_from_duration() -> None:
-    """Two identically shaped repetitions at different speeds must score alike.
-
-    Otherwise "performed differently" and "performed slower" would be confused,
-    and the slower repetition would be reported as badly formed.
-
-
-    An earlier version compared the resampled arrays directly and required them
-    within 3 degrees. They differ by up to 8.3 degrees at a single index, for a
-    reason that is not a defect: a 20-frame sine and a 60-frame sine sample the
-    same curve at different densities, so interpolating both to 32 points does
-    not reproduce identical intermediate values. The extremes are identical to
-    0.0 degrees.
-
-    That intermediate representation is not what the system acts on. DTW
-    absorbs the sampling difference and the resulting similarity is 0.992, so
-    the *decision* is correct even though the arrays differ. The test now
-    checks the decision.
-    """
     analyser = FormAnalyser()
     analyser.add(RepetitionRecord(
         angles=rep_angles(0.95, frames=20), start_time=0, end_time=20 / 30))
@@ -98,11 +79,6 @@ def test_dtw_grows_with_difference() -> None:
 
 
 def test_dtw_tolerates_a_pause() -> None:
-    """Pausing at the bottom is a timing difference, not a form difference.
-
-    This is the reason for DTW rather than a pointwise comparison: a pointwise
-    difference counts a pause as a large error.
-    """
     normal = rep_angles(0.95)
     paused = normal[:18] + [normal[18]] * 12 + normal[18:]
 
@@ -115,16 +91,12 @@ def test_dtw_tolerates_a_pause() -> None:
 
 
 def test_dtw_band_prevents_absurd_alignments() -> None:
-    """Without a band, DTW can align the start of one movement to the end of
-    another and report a suspiciously good score for two unlike movements."""
     rising = resample(list(range(80, 180)))
     falling = resample(list(range(180, 80, -1)))
     check(dtw_distance(rising, falling) > 10.0,
           'opposite movements were scored as similar')
 
 def test_first_repetition_is_not_scored() -> None:
-    """There is nothing to compare it against, and inventing a score for it
-    would be fabricating information."""
     analyser = FormAnalyser()
     check(analyser.add(record_for(0.95)) is None,
           'the first repetition was given a score')
@@ -202,12 +174,6 @@ def test_consistency_is_none_until_there_is_something_to_compare() -> None:
 
 
 def test_similarity_scale_is_range_relative() -> None:
-    """A user with a small range must not be penalised for it.
-
-    The score is scaled by the reference's own range of motion, so a 5 degree
-    deviation means the same thing to someone with a 90 degree range as to
-    someone with a 30 degree one.
-    """
     large = FormAnalyser()
     large.add(record_for(0.95))
     large.add(record_for(0.95, start=1.2))
@@ -225,7 +191,6 @@ def test_similarity_scale_is_range_relative() -> None:
           f'{small_report.similarity if small_report else None}')
 
 def test_collector_rejects_too_short_a_repetition() -> None:
-    """A three-frame 'repetition' is not something to score."""
     collector = RepetitionCollector()
     for i in range(3):
         collector.add(170.0, i / 30)
@@ -257,7 +222,6 @@ def test_collector_closes_and_restarts() -> None:
 
 
 def test_end_to_end_flags_the_odd_repetition_out() -> None:
-    """The whole point: five repetitions where one is shallow."""
     analyser = FormAnalyser()
     flagged = []
     t = 0.0
@@ -280,7 +244,7 @@ def main() -> int:
     for test in tests:
         try:
             test()
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             _failures.append(f'{test.__name__} raised {exc!r}')
 
     print(f'\n  {_passes} checks passed, {len(_failures)} failed')

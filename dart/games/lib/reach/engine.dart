@@ -96,9 +96,22 @@ class ReachEngine {
     double targetLifetime = defaultLifetime,
     double gap = defaultBodyGap,
     int? seed,
-  })  : spawner =
-            TargetSpawner(lifetime: targetLifetime, bodyGap: gap, seed: seed),
-        state = GameState(mode: mode);
+  }) : spawner = TargetSpawner(
+         lifetime: targetLifetime,
+         bodyGap: gap,
+         seed: seed,
+       ),
+       state = GameState(mode: mode),
+       _seed = seed,
+       _dice = math.Random(seed) {
+    _untilBonus = _roll();
+  }
+
+  final int? _seed;
+  math.Random _dice;
+  int _untilBonus = bonusMax;
+
+  int _roll() => bonusMin + _dice.nextInt(bonusMax - bonusMin + 1);
 
   String mode;
   double duration;
@@ -107,8 +120,7 @@ class ReachEngine {
   Target? target;
   bool _bonusDue = false;
 
-  List<Target> get targets =>
-      target == null ? <Target>[] : <Target>[target!];
+  List<Target> get targets => target == null ? <Target>[] : <Target>[target!];
 
   double elapsed(double now) {
     final double? started = state.started;
@@ -116,8 +128,7 @@ class ReachEngine {
     double end = state.ended ?? now;
     final double? pausedAt = state.pausedAt;
     if (state.phase == paused && pausedAt != null) end = pausedAt;
-    final double spent =
-        math.max(0.0, end - started - state.pausedTotal);
+    final double spent = math.max(0.0, end - started - state.pausedTotal);
     if (mode == timed) {
       return math.min(spent, duration + state.bonusTime);
     }
@@ -170,16 +181,27 @@ class ReachEngine {
     return ((now - at) / endingSeconds).clamp(0.0, 1.0);
   }
 
-  List<Hit> update(Points? points, List<double>? visibility,
-      Map<String, int> index, double? torso, double now, double width,
-      double height) {
+  List<Hit> update(
+    Points? points,
+    List<double>? visibility,
+    Map<String, int> index,
+    double? torso,
+    double now,
+    double width,
+    double height,
+  ) {
     if (state.phase == ending) {
       if (endingProgress(now) >= 1.0) finish(now);
       return <Hit>[];
     }
     if (state.phase == finished || state.phase == paused) return <Hit>[];
-    if (points == null || visibility == null || torso == null ||
+    if (points == null ||
+        visibility == null ||
+        torso == null ||
         torso <= 1e-6) {
+      if (state.started != null && mode == timed && remaining(now) <= 0.0) {
+        beginEnding(now);
+      }
       return <Hit>[];
     }
 
@@ -212,8 +234,7 @@ class ReachEngine {
     final Target? current = target;
     if (current == null) return scored;
 
-    final List<List<double>> touched =
-        touchPoints(points, visibility, index);
+    final List<List<double>> touched = touchPoints(points, visibility, index);
     if (current.containsAny(touched[0], touched[1], now)) {
       final Hit hit = Hit(
         band: current.band,
@@ -227,9 +248,6 @@ class ReachEngine {
       } else {
         state.score += current.points;
         state.streak += 1;
-        if (state.streak % bonusEvery == 0 && mode == timed) {
-          _bonusDue = true;
-        }
       }
       state.hits.add(hit);
       state.lastHit = now;
@@ -242,13 +260,35 @@ class ReachEngine {
     return scored;
   }
 
-  void _spawn(double ax, double ay, double torso, double now, double width,
-      double height, List<List<double>> body) {
+  void _spawn(
+    double ax,
+    double ay,
+    double torso,
+    double now,
+    double width,
+    double height,
+    List<List<double>> body,
+  ) {
     final bool wantBonus = _bonusDue && mode == timed;
-    final Target? made = spawner.spawn(ax, ay, torso, now, width, height,
-        bodyX: body[0], bodyY: body[1], bonusTarget: wantBonus);
+    final Target? made = spawner.spawn(
+      ax,
+      ay,
+      torso,
+      now,
+      width,
+      height,
+      bodyX: body[0],
+      bodyY: body[1],
+      bonusTarget: wantBonus,
+    );
     if (made == null) return;
-    if (wantBonus) _bonusDue = false;
+    if (wantBonus) {
+      _bonusDue = false;
+      _untilBonus = _roll();
+    } else if (mode == timed) {
+      _untilBonus -= 1;
+      if (_untilBonus <= 0) _bonusDue = true;
+    }
     target = made;
   }
 
@@ -265,12 +305,15 @@ class ReachEngine {
   }
 
   List<double>? _anchor(
-      Points points, List<double> visibility, Map<String, int> index) {
+    Points points,
+    List<double> visibility,
+    Map<String, int> index,
+  ) {
     const List<String> names = <String>[
       'leftShoulder',
       'rightShoulder',
       'leftHip',
-      'rightHip'
+      'rightHip',
     ];
     double sx = 0.0;
     double sy = 0.0;
@@ -289,7 +332,10 @@ class ReachEngine {
   }
 
   List<List<double>> touchPoints(
-      Points points, List<double> visibility, Map<String, int> index) {
+    Points points,
+    List<double> visibility,
+    Map<String, int> index,
+  ) {
     final List<double> xs = <double>[];
     final List<double> ys = <double>[];
     final List<bool> usable = List<bool>.filled(points.count, false);
@@ -341,6 +387,8 @@ class ReachEngine {
     state = GameState(mode: mode);
     target = null;
     _bonusDue = false;
+    _dice = math.Random(_seed);
+    _untilBonus = _roll();
     spawner.reset();
   }
 }

@@ -26,10 +26,10 @@ class CameraChoice {
 }
 
 String labelFor(List<CameraChoice> all, CameraChoice one) {
-  final int same =
-      all.where((CameraChoice c) => c.facing == one.facing).length;
+  final int same = all.where((CameraChoice c) => c.facing == one.facing).length;
   if (same <= 1) return one.label;
-  final int rank = all
+  final int rank =
+      all
           .where((CameraChoice c) => c.facing == one.facing)
           .toList()
           .indexOf(one) +

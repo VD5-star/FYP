@@ -23,20 +23,10 @@ FINGER_NUMBERS: dict[str, int] = {
     "pinky": 1, "ring": 2, "middle": 3, "index": 4, "thumb": 5,
 }
 
-MODEL_PATH = Path(__file__).parent / "models" / "hand_landmarker.task"
+MODEL_PATH = Path(__file__).resolve().parents[3] / "fit" / "models" / "pose" / "hand_landmarker.task"
 
 
 def finger_extended(points: np.ndarray, finger: str) -> bool:
-    """Whether one finger is extended.
-
-    Tested by comparing the tip's distance from the wrist against the middle
-    joint's distance from the wrist. A folded finger curls its tip back towards
-    the palm, so the tip ends up *closer* to the wrist than its own knuckle.
-
-    Distance from the wrist, rather than comparing y coordinates: the y test
-    only works for an upright hand and fails the moment the hand is rotated,
-    which it will be. Distance is rotation-invariant.
-    """
     tip, middle, _ = FINGER_JOINTS[finger]
     wrist = points[WRIST]
     return bool(np.linalg.norm(points[tip] - wrist)
@@ -44,17 +34,14 @@ def finger_extended(points: np.ndarray, finger: str) -> bool:
 
 
 def read_fingers(points: np.ndarray) -> dict[str, bool]:
-    """Extended state of all five fingers."""
     return {name: finger_extended(points, name) for name in FINGER_JOINTS}
 
 
 def finger_numbers(states: dict[str, bool]) -> list[int]:
-    """Extended fingers, as the user's numbers, sorted."""
     return sorted(FINGER_NUMBERS[n] for n, up in states.items() if up)
 
 
 def is_stop_gesture(states: dict[str, bool]) -> bool:
-    """Fingers 1 and 5 up, the rest down."""
     return (states.get("pinky", False) and states.get("thumb", False)
             and not states.get("index", True)
             and not states.get("middle", True)
@@ -63,7 +50,6 @@ def is_stop_gesture(states: dict[str, bool]) -> bool:
 
 @dataclass
 class HandReading:
-    """What was seen of one hand on one frame."""
 
     points: np.ndarray
     handedness: str
@@ -80,7 +66,6 @@ class HandReading:
 
 @dataclass
 class GestureState:
-    """Progress of a held gesture."""
 
     progress: float = 0.0
     fired: bool = False
@@ -88,12 +73,6 @@ class GestureState:
 
 
 class HandReader:
-    """Finds hands near the pose's wrists and reads their fingers.
-
-    Holds its own landmarker, and is safe to construct when the model file is
-    missing: `available` is then False and the simulator runs without the
-    feature rather than refusing to start.
-    """
 
     def __init__(self, every_n_frames: int = 4, num_hands: int = 2,
                  crop_size: int = 256) -> None:
@@ -108,30 +87,17 @@ class HandReader:
                     model_asset_path=str(MODEL_PATH)),
                 running_mode=vision.RunningMode.IMAGE,
                 num_hands=num_hands,
-                # region, so it is softer than a native close-up.
                 min_hand_detection_confidence=0.3,
             )
             self._landmarker = vision.HandLandmarker.create_from_options(options)
 
     def tick(self) -> bool:
-        """Advance the frame counter, returning whether to sample this frame.
-
-        Counting lives here rather than in the caller so that skipping a frame
-        cannot silently stop advancing the counter - which would freeze the
-        sampler either permanently on or permanently off.
-        """
         due = self._frame % self.every_n_frames == 0
         self._frame += 1
         return due
 
     def read(self, image: np.ndarray, wrists: list[np.ndarray],
              torso: float) -> list[HandReading]:
-        """Read every hand whose wrist the pose model located.
-
-        `wrists` are pixel positions and `torso` sets the crop size, so the box
-        scales with the subject's distance instead of being a fixed number of
-        pixels that is right at one distance only.
-        """
         if not self.available or self._landmarker is None or not wrists:
             return []
 
@@ -183,13 +149,6 @@ class HandReader:
 
 
 class HeldGesture:
-    """Requires a gesture to persist before it counts.
-
-    Time-based rather than frame-based, because the reader samples
-    intermittently and the frame rate varies. A user holding a shape for 1.5
-    seconds means 1.5 seconds of wall clock, not a frame count that changes
-    with the machine.
-    """
 
     def __init__(self, seconds: float = 1.5, grace_seconds: float = 0.4) -> None:
         self.seconds = seconds

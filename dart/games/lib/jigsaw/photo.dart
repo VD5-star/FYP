@@ -33,3 +33,11 @@ Raster snapToGrid(Raster image, int rows, int cols) {
   if (nw == image.w && nh == image.h) return image;
   return cropRaster(image, (image.w - nw) ~/ 2, (image.h - nh) ~/ 2, nw, nh);
 }
+
+Raster coverRaster(Raster image, int w, int h) {
+  final double s = math.max(w / image.w, h / image.h);
+  final int nw = math.max(w, (image.w * s).round());
+  final int nh = math.max(h, (image.h * s).round());
+  final Raster big = resizeRaster(image, nw, nh);
+  return cropRaster(big, (nw - w) ~/ 2, (nh - h) ~/ 2, w, h);
+}

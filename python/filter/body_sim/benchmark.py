@@ -19,23 +19,23 @@ import pose_sim as sim
 
 HERE = Path(__file__).parent
 MODELS = {
-    "lite": HERE / "models" / "pose_landmarker_lite.task",
-    "full": HERE / "models" / "pose_landmarker_full.task",
-    "heavy": HERE / "models" / "pose_landmarker_heavy.task",
+    "lite": HERE.resolve().parents[2] / "fit" / "models" / "pose" / "pose_landmarker_lite.task",
+    "full": HERE.resolve().parents[2] / "fit" / "models" / "pose" / "pose_landmarker_full.task",
+    "heavy": HERE.resolve().parents[2] / "fit" / "models" / "pose" / "pose_landmarker_heavy.task",
 }
 RESULTS = HERE / "results"
 
 DEMPSTER = [
-    (0.430, ["leftShoulder", "rightShoulder", "leftHip", "rightHip"]),  # trunk+head
-    (0.100, ["leftHip", "leftKnee"]),      # left thigh
-    (0.100, ["rightHip", "rightKnee"]),    # right thigh
-    (0.0465, ["leftKnee", "leftAnkle"]),   # left shank
+    (0.430, ["leftShoulder", "rightShoulder", "leftHip", "rightHip"]),
+    (0.100, ["leftHip", "leftKnee"]),
+    (0.100, ["rightHip", "rightKnee"]),
+    (0.0465, ["leftKnee", "leftAnkle"]),
     (0.0465, ["rightKnee", "rightAnkle"]),
-    (0.015, ["leftAnkle", "leftFootIndex"]),  # left foot
+    (0.015, ["leftAnkle", "leftFootIndex"]),
     (0.015, ["rightAnkle", "rightFootIndex"]),
-    (0.028, ["leftShoulder", "leftElbow"]),   # left upper arm
+    (0.028, ["leftShoulder", "leftElbow"]),
     (0.028, ["rightShoulder", "rightElbow"]),
-    (0.022, ["leftElbow", "leftWrist"]),      # left forearm+hand
+    (0.022, ["leftElbow", "leftWrist"]),
     (0.022, ["rightElbow", "rightWrist"]),
 ]
 
@@ -52,12 +52,6 @@ TRACKED_ANGLES = {
 
 
 def centre_of_mass(points: np.ndarray, visibility: np.ndarray) -> np.ndarray | None:
-    """Mass-weighted centre of mass from the Dempster segment model.
-
-    Returns None when too much of the body is unreliable to be worth averaging:
-    a CoM computed from three visible landmarks is not the quantity the
-    literature validated.
-    """
     total_mass = 0.0
     acc = np.zeros(2)
     for mass, names in DEMPSTER:
@@ -73,7 +67,6 @@ def centre_of_mass(points: np.ndarray, visibility: np.ndarray) -> np.ndarray | N
 
 @dataclass
 class Sample:
-    """One frame's worth of measurements."""
     t: float
     latency_ms: float
     detected: bool
@@ -85,27 +78,12 @@ class Sample:
 
 
 def circular_safe_std(values: list[float]) -> float:
-    """Standard deviation of an angle series.
-
-    Plain std is correct here because these are interior angles constrained to
-    0..180 - there is no wraparound at 0/360 to worry about. Named explicitly so
-    nobody later "fixes" it into a circular statistic that would be wrong.
-    """
     return statistics.pstdev(values) if len(values) > 1 else 0.0
 
 
 def run_benchmark(model_key: str, seconds: float, camera: int,
                   label: str, warmup: float = 2.0,
                   video: str | None = None) -> dict:
-    """Measure one backend, from the camera or from a recorded clip.
-
-    The video path exists for two reasons. It is the only way to work when the
-    camera is unavailable - but more importantly it is the only way to compare
-    backends on *identical* input. Two camera runs never see the same frames, so
-    part of any difference between them is the subject having moved. Replaying
-    one clip removes that variable entirely, which is what makes a difference
-    between models attributable to the models.
-    """
     path = MODELS[model_key]
     if not path.exists():
         raise SystemExit(f"Model missing: {path}")
@@ -203,7 +181,6 @@ def run_benchmark(model_key: str, seconds: float, camera: int,
 
 def analyse(model_key: str, label: str, samples: list[Sample],
             seconds: float) -> dict:
-    """Reduce the raw samples to the numbers that decide the choice."""
     detected = [s for s in samples if s.detected]
     latencies = [s.latency_ms for s in samples]
 

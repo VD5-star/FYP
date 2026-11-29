@@ -13,8 +13,8 @@ const int maxVoices = 8;
 
 class JigsawAudio {
   JigsawAudio({AudioEngine? engine, int seed = 0})
-      : engine = engine ?? AudioEngine(),
-        _rng = math.Random(seed);
+    : engine = engine ?? AudioEngine(),
+      _rng = math.Random(seed);
 
   final AudioEngine engine;
   final math.Random _rng;
@@ -24,12 +24,14 @@ class JigsawAudio {
     if (loaded) return;
     await engine.init();
     for (int i = 0; i < tones.length; i++) {
-      final Float32List mono =
-          clickTone(freq: tones[i], ms: clickMs, seed: i);
+      final Float32List mono = clickTone(freq: tones[i], ms: clickMs, seed: i);
       await engine.load('tone$i', toStereo(mono, gain: clickGain));
     }
-    final Float32List soft =
-        clickTone(freq: doneTone, ms: clickMs * 3.4, seed: 91);
+    final Float32List soft = clickTone(
+      freq: doneTone,
+      ms: clickMs * 3.4,
+      seed: 91,
+    );
     await engine.load('done', toStereo(soft, gain: doneGain));
     loaded = true;
   }

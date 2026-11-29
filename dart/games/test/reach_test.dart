@@ -1,23 +1,21 @@
 import 'dart:io';
 import 'dart:math' as math;
-import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:psybot_games/core/synth.dart';
-import 'package:psybot_games/core/zones.dart';
 import 'package:psybot_games/reach/angles.dart';
 import 'package:psybot_games/reach/audio.dart';
 import 'package:engine_body/engine_body.dart' show BodyModel, LandmarkType;
 import 'package:psybot_games/reach/body.dart';
 import 'package:psybot_games/reach/bridge.dart';
-import 'package:psybot_games/reach/draw.dart';
 import 'package:psybot_games/reach/engine.dart';
 import 'package:psybot_games/reach/game.dart';
 import 'package:psybot_games/reach/logic.dart';
 import 'package:psybot_games/reach/points.dart';
 import 'package:psybot_games/reach/pose_source.dart';
 import 'package:psybot_games/reach/targets.dart';
+import 'package:psybot_games/reach/view.dart';
 
 const double w = 1280;
 const double h = 720;
@@ -59,8 +57,12 @@ class Rig {
   final double torso;
 }
 
-Rig makeBody({double cx = 640, double cy = 360, double torso = 180,
-    bool cutTop = false}) {
+Rig makeBody({
+  double cx = 640,
+  double cy = 360,
+  double torso = 180,
+  bool cutTop = false,
+}) {
   final Points p = Points.nan(landmarkCount);
   final List<double> vis = List<double>.filled(landmarkCount, 0.0);
   final int nose = idx['nose']!;
@@ -151,27 +153,6 @@ ReachEngine simulateRun(String mode, {int steps = 900}) {
   return g;
 }
 
-List<List<String>> overlapping(Zones z, {Set<String> ignore = const <String>{}}) {
-  final List<String> keys =
-      z.keys.where((String k) => !ignore.contains(k)).toList();
-  final List<List<String>> clash = <List<String>>[];
-  for (int i = 0; i < keys.length; i++) {
-    for (int j = i + 1; j < keys.length; j++) {
-      if (z[keys[i]]!.overlaps(z[keys[j]]!)) {
-        clash.add(<String>[keys[i], keys[j]]);
-      }
-    }
-  }
-  return clash;
-}
-
-List<String> offScreen(Zones z, double width, double height) {
-  return z.keys.where((String k) {
-    final Zone r = z[k]!;
-    return r.x < 0 || r.y < 0 || r.x1 > width || r.y1 > height;
-  }).toList();
-}
-
 void main() {
   group('landmark map', () {
     test('one source of truth, 33 entries', () {
@@ -188,36 +169,15 @@ void main() {
     });
   });
 
-  group('minutes slider', () {
-    test('covers 1..10 and every value is reachable', () {
-      final Zones z = menuZones(w, h, timed);
-      final Zone r = z['minutes']!;
-      final Set<int> seen = <int>{};
-      for (double x = r.x; x <= r.x1; x += 1.0) {
-        seen.add(sliderValue(r, x, lo: minMinutes, hi: maxMinutes));
+  group('minutes and modes', () {
+    test('the slider runs from 1 to 10 minutes', () {
+      expect(minMinutes, 1);
+      expect(maxMinutes, 10);
+      final ReachLogic logic = ReachLogic();
+      for (int m = minMinutes; m <= maxMinutes; m++) {
+        logic.setMinutes(m);
+        expect(logic.minutes, m);
       }
-      expect(seen, <int>{1, 2, 3, 4, 5, 6, 7, 8, 9, 10});
-    });
-
-    test('dragging the slider sets every minute', () {
-      final ReachLogic logic = ReachLogic(width: w, height: h);
-      final Zone r = logic.zones['minutes']!;
-      final Set<int> seen = <int>{};
-      for (double x = r.x; x <= r.x1; x += 2.0) {
-        logic.pointerDown(r.cx, r.cy);
-        logic.pointerMove(x, r.cy);
-        logic.pointerUp(x, r.cy);
-        seen.add(logic.minutes);
-      }
-      expect(seen, <int>{1, 2, 3, 4, 5, 6, 7, 8, 9, 10});
-    });
-
-    test('the knob sits where python put it', () {
-      final Zone r = menuZones(w, h, timed)['minutes']!;
-      expect(sliderKnob(r, minMinutes, lo: minMinutes, hi: maxMinutes)
-          .round(), 432);
-      expect(sliderKnob(r, maxMinutes, lo: minMinutes, hi: maxMinutes)
-          .round(), 848);
     });
 
     test('clamps out of range', () {
@@ -253,78 +213,133 @@ void main() {
         last = here;
       }
     });
-  });
-
-  group('calm mode hides the clock', () {
-    test('timed has a minutes zone, calm does not', () {
-      expect(menuZones(w, h, timed).has('minutes'), isTrue);
-      expect(menuZones(w, h, calm).has('minutes'), isFalse);
-    });
-
-    test('calm keeps the modes and begin', () {
-      final Zones z = menuZones(w, h, calm);
-      expect(z.has('timed'), isTrue);
-      expect(z.has('calm'), isTrue);
-      expect(z.has('begin'), isTrue);
-    });
-
-    test('tapping where the slider was does nothing in calm', () {
-      final ReachLogic logic =
-          ReachLogic(width: w, height: h, mode: calm);
-      expect(logic.zones.has('minutes'), isFalse);
-      final Zone ghost = menuZones(w, h, timed)['minutes']!;
-      final int before = logic.minutes;
-      logic.pointerDown(ghost.cx, ghost.cy);
-      expect(logic.sliding, isFalse);
-      logic.pointerMove(ghost.x1 - 4, ghost.cy);
-      logic.pointerUp(ghost.x1 - 4, ghost.cy);
-      expect(logic.minutes, before);
-      expect(logic.page, pageMenu);
-      expect(logic.zones.at(ghost.cx, ghost.cy), isNull);
-    });
-
-    test('switching back to timed restores the slider', () {
-      final ReachLogic logic = ReachLogic(width: w, height: h);
-      expect(logic.zones.has('minutes'), isTrue);
-      final Zone c = logic.zones['calm']!;
-      logic.pointerDown(c.cx, c.cy);
-      logic.pointerUp(c.cx, c.cy);
-      expect(logic.mode, calm);
-      expect(logic.zones.has('minutes'), isFalse);
-      final Zone t = logic.zones['timed']!;
-      logic.pointerDown(t.cx, t.cy);
-      logic.pointerUp(t.cx, t.cy);
-      expect(logic.mode, timed);
-      expect(logic.zones.has('minutes'), isTrue);
-    });
 
     test('picking a mode does not begin the game', () {
-      final ReachLogic logic = ReachLogic(width: w, height: h);
-      final Zone c = logic.zones['calm']!;
-      logic.pointerDown(c.cx, c.cy);
-      logic.pointerUp(c.cx, c.cy);
+      final ReachLogic logic = ReachLogic();
+      logic.setMode(calm);
+      expect(logic.mode, calm);
       expect(logic.page, pageMenu);
     });
 
     test('begin starts the session with the chosen minutes', () {
-      final ReachLogic logic = ReachLogic(width: w, height: h);
-      final Zone r = logic.zones['minutes']!;
-      logic.pointerDown(r.cx, r.cy);
-      logic.pointerUp(r.x1 - 2, r.cy);
-      expect(logic.minutes, maxMinutes);
-      final Zone b = logic.zones['begin']!;
-      logic.pointerDown(b.cx, b.cy);
-      logic.pointerUp(b.cx, b.cy);
+      final ReachLogic logic = ReachLogic();
+      logic.setMinutes(maxMinutes);
+      logic.begin();
       expect(logic.page, pagePlay);
       expect(logic.engine.duration, maxMinutes * 60.0);
     });
+  });
 
-    test('a slid press is not a tap', () {
-      final ReachLogic logic = ReachLogic(width: w, height: h);
-      final Zone b = logic.zones['begin']!;
-      logic.pointerDown(b.cx, b.cy);
-      logic.pointerUp(b.cx + 300, b.cy);
-      expect(logic.page, pageMenu);
+  group('the camera picture fits every phone', () {
+    test('the whole frame is shown, centred and unstretched', () {
+      for (final List<double> screen in <List<double>>[
+        <double>[412, 915],
+        <double>[360, 640],
+        <double>[768, 1024],
+        <double>[412, 732],
+      ]) {
+        for (final List<double> frame in <List<double>>[
+          <double>[480, 640],
+          <double>[720, 1280],
+          <double>[640, 480],
+        ]) {
+          final ViewMap v = ViewMap(
+            frame[0],
+            frame[1],
+            screen[0],
+            screen[1],
+            top: hudHeight,
+            bottom: footHeight,
+          );
+          final String at =
+              '${frame[0]}x${frame[1]} on ${screen[0]}x${screen[1]}';
+          expect(v.left, greaterThanOrEqualTo(-1e-9), reason: at);
+          expect(v.upper, greaterThanOrEqualTo(hudHeight - 1e-9), reason: at);
+          expect(
+            v.left + v.playW,
+            lessThanOrEqualTo(screen[0] + 1e-9),
+            reason: at,
+          );
+          expect(
+            v.upper + v.playH,
+            lessThanOrEqualTo(screen[1] - footHeight + 1e-9),
+            reason: at,
+          );
+          expect(
+            v.playW / v.playH,
+            closeTo(frame[0] / frame[1], 1e-9),
+            reason: at,
+          );
+          final bool fillsWidth = (v.playW - screen[0]).abs() < 1e-6;
+          final bool fillsHeight =
+              (v.playH - (screen[1] - hudHeight - footHeight)).abs() < 1e-6;
+          expect(fillsWidth || fillsHeight, isTrue, reason: at);
+          expect(
+            (v.left * 2 + v.playW - screen[0]).abs(),
+            lessThan(1e-6),
+            reason: at,
+          );
+        }
+      }
+    });
+
+    test('a corner of the frame lands on the corner of the picture', () {
+      final ViewMap v = ViewMap(480, 640, 412, 915, top: hudHeight);
+      expect(v.x(0), 0.0);
+      expect(v.y(0), 0.0);
+      expect(v.x(480), closeTo(v.playW, 1e-9));
+      expect(v.y(640), closeTo(v.playH, 1e-9));
+    });
+
+    test('lying on its side the picture keeps clear of the side bar', () {
+      final ReachLogic logic = ReachLogic(width: 915, height: 412);
+      expect(logic.wide, isTrue);
+      final ViewMap v = logic.mapFor(640, 480);
+      expect(v.left, greaterThanOrEqualTo(0));
+      expect(v.left + v.playW, lessThanOrEqualTo(915 - sideWidth + 1e-9));
+      expect(v.upper, greaterThanOrEqualTo(wideEdge - 1e-9));
+      expect(v.upper + v.playH, lessThanOrEqualTo(412 - wideEdge + 1e-9));
+      expect(v.playW / v.playH, closeTo(640 / 480, 1e-9));
+    });
+
+    test('the camera turn follows the phone', () {
+      expect(turnFor(90, 0, front: false), 90);
+      expect(turnFor(90, 90, front: false), 0);
+      expect(turnFor(270, 0, front: true), 270);
+      expect(turnFor(270, 90, front: true), 0);
+      expect(turnFor(270, 270, front: true), 180);
+    });
+
+    test('a sideways sensor swaps width and height', () {
+      expect(uprightSize(640, 480, 90), <double>[480, 640]);
+      expect(uprightSize(640, 480, 270), <double>[480, 640]);
+      expect(uprightSize(640, 480, 0), <double>[640, 480]);
+      expect(uprightSize(640, 480, 180), <double>[640, 480]);
+    });
+
+    test('targets are spawned inside the picture, never under the bar', () {
+      final ReachLogic logic = ReachLogic(width: 412, height: 915, seed: 5);
+      logic.begin();
+      final Rig rig = makeBody(cx: 240, cy: 300, torso: 140);
+      double t = 0.0;
+      for (int i = 0; i < 300; i++) {
+        t += 0.05;
+        logic.step(
+          PoseFrame(
+            points: rig.points,
+            visibility: rig.visibility,
+            width: 480,
+            height: 640,
+            timestamp: t,
+          ),
+          t,
+        );
+        final Target? tg = logic.engine.target;
+        if (tg == null) continue;
+        expect(tg.x, inInclusiveRange(0, logic.playW));
+        expect(tg.y, inInclusiveRange(0, logic.playH));
+      }
+      expect(logic.tracking, isTrue);
     });
   });
 
@@ -334,14 +349,14 @@ void main() {
       expect(simulateBonus(calm), 0);
     });
 
-    test('the counts match the measured python run exactly', () {
-      expect(simulateBonus(timed), 150);
+    test('one bonus in every 6 to 11 shown targets, none in calm', () {
+      final int seen = simulateBonus(timed);
+      expect(seen, inInclusiveRange(899 ~/ 11, 899 ~/ 6 + 1));
       expect(simulateBonus(calm), 0);
       expect(simulateRun(timed).state.hits.length, 899);
       expect(simulateRun(calm).state.hits.length, 899);
       final ReachEngine g = simulateRun(timed);
-      expect(g.state.bonusTaken, 149);
-      expect(g.state.bonusTime, 447.0);
+      expect(g.state.bonusTime, g.state.bonusTaken * bonusSeconds);
     });
 
     test('calm still scores and never banks bonus time', () {
@@ -363,34 +378,59 @@ void main() {
       expect(g.totalTime(), greaterThan(g.duration));
     });
 
-    test('a bonus target is only ever due after a streak of five', () {
-      final ReachEngine g = ReachEngine(mode: timed, duration: 600.0);
+    test('a bonus target shows after 5 to 10 shown targets', () {
+      final ReachEngine g = ReachEngine(mode: timed, duration: 600.0, seed: 9);
       final Points pts = Points(landmarkCount);
       final List<double> vis = List<double>.filled(landmarkCount, 1.0);
       double t = 0.0;
-      final List<int> streaks = <int>[];
-      for (int i = 0; i < 400; i++) {
+      final List<int> gaps = <int>[];
+      int shown = 0;
+      Target? last;
+      for (int i = 0; i < 2000; i++) {
         t += 0.05;
         g.update(pts, vis, idx, 200.0, t, w, h);
         final Target? tg = g.target;
-        if (tg == null) continue;
-        if (tg.isBonus) streaks.add(g.state.streak);
-        for (int k = 0; k < pts.count; k++) {
-          pts.set(k, tg.x, tg.y);
+        if (tg == null || identical(tg, last)) continue;
+        last = tg;
+        if (tg.isBonus) {
+          gaps.add(shown);
+          shown = 0;
+        } else {
+          shown += 1;
+        }
+        if (i % 3 == 0) {
+          for (int k = 0; k < pts.count; k++) {
+            pts.set(k, tg.x, tg.y);
+          }
         }
       }
-      expect(streaks, isNotEmpty);
-      for (final int s in streaks) {
-        expect(s % bonusEvery, 0);
+      expect(gaps.length, greaterThan(5));
+      for (final int n in gaps) {
+        expect(n, inInclusiveRange(bonusMin, bonusMax));
       }
+      expect(gaps.toSet().length, greaterThan(1));
     });
 
     test('bonus targets carry no points and are bigger', () {
       final TargetSpawner sp = TargetSpawner(seed: 3);
-      final Target plain =
-          sp.spawn(640, 360, 180, 0.0, w, h, bonusTarget: false)!;
-      final Target reward =
-          sp.spawn(640, 360, 180, 0.0, w, h, bonusTarget: true)!;
+      final Target plain = sp.spawn(
+        640,
+        360,
+        180,
+        0.0,
+        w,
+        h,
+        bonusTarget: false,
+      )!;
+      final Target reward = sp.spawn(
+        640,
+        360,
+        180,
+        0.0,
+        w,
+        h,
+        bonusTarget: true,
+      )!;
       expect(reward.band, bonus);
       expect(reward.isBonus, isTrue);
       expect(reward.points, 0);
@@ -404,7 +444,8 @@ void main() {
     test('constants match the python source', () {
       expect(armLength, 0.97);
       expect(defaultBodyGap, 0.95);
-      expect(bonusEvery, 5);
+      expect(bonusMin, 5);
+      expect(bonusMax, 10);
       expect(bonusSeconds, 3.0);
       expect(defaultLifetime, 1.5);
       expect(bands[near], <double>[0.95, 1.15, 1]);
@@ -418,8 +459,16 @@ void main() {
       final List<List<double>> body = visibleBody(rig);
       final Map<String, List<double>> byBand = <String, List<double>>{};
       for (int i = 0; i < 600; i++) {
-        final Target? t = sp.spawn(640, 360, rig.torso, 0.0, w, h,
-            bodyX: body[0], bodyY: body[1]);
+        final Target? t = sp.spawn(
+          640,
+          360,
+          rig.torso,
+          0.0,
+          w,
+          h,
+          bodyX: body[0],
+          bodyY: body[1],
+        );
         if (t == null) continue;
         final double gap = nearestGap(body, t.x, t.y) / rig.torso;
         byBand.putIfAbsent(t.band, () => <double>[]).add(gap);
@@ -445,13 +494,75 @@ void main() {
       final List<List<double>> body = visibleBody(rig);
       final List<double> gaps = <double>[];
       for (int i = 0; i < 500; i++) {
-        final Target? t = sp.spawn(640, 360, rig.torso, 0.0, w, h,
-            bodyX: body[0], bodyY: body[1]);
+        final Target? t = sp.spawn(
+          640,
+          360,
+          rig.torso,
+          0.0,
+          w,
+          h,
+          bodyX: body[0],
+          bodyY: body[1],
+        );
         if (t == null) continue;
         gaps.add(nearestGap(body, t.x, t.y) / rig.torso);
       }
       expect(gaps, isNotEmpty);
       expect(gaps.reduce(math.min), greaterThanOrEqualTo(defaultBodyGap));
+    });
+
+    test('spawns switch sides, vary in height and move away', () {
+      final TargetSpawner sp = TargetSpawner(seed: 7);
+      final Rig rig = makeBody(cx: 240, cy: 300, torso: 110);
+      final List<List<double>> body = visibleBody(rig);
+      final List<String> names = <String>[
+        'leftShoulder',
+        'rightShoulder',
+        'leftHip',
+        'rightHip',
+      ];
+      double ax = 0.0;
+      double ay = 0.0;
+      for (final String n in names) {
+        ax += rig.points.xs[idx[n]!] / 4;
+        ay += rig.points.ys[idx[n]!] / 4;
+      }
+      final Set<int> tiers = <int>{};
+      int run = 0;
+      int lastSide = 0;
+      int longest = 0;
+      Target? prev;
+      int far = 0;
+      int made = 0;
+      for (int i = 0; i < 120; i++) {
+        final Target? t = sp.spawn(
+          ax,
+          ay,
+          rig.torso,
+          0.0,
+          480,
+          640,
+          bodyX: body[0],
+          bodyY: body[1],
+        );
+        if (t == null) continue;
+        made += 1;
+        tiers.add(tierOf((t.y - ay) / rig.torso));
+        final int side = t.x < ax ? -1 : 1;
+        run = side == lastSide ? run + 1 : 1;
+        lastSide = side;
+        longest = math.max(longest, run);
+        if (prev != null &&
+            math.sqrt(math.pow(t.x - prev.x, 2) + math.pow(t.y - prev.y, 2)) >=
+                spreadGap * rig.torso) {
+          far += 1;
+        }
+        prev = t;
+      }
+      expect(made, greaterThan(100));
+      expect(tiers, containsAll(<int>[tierHigh, tierMid, tierLow]));
+      expect(longest, lessThanOrEqualTo(maxSameSide + 1));
+      expect(far / (made - 1), greaterThan(0.9));
     });
 
     test('spawns stay fully on screen', () {
@@ -469,13 +580,11 @@ void main() {
     test('a body cut off at the top gets a fence', () {
       final Rig cut = makeBody(cutTop: true);
       final List<List<double>> body = visibleBody(cut);
-      final EdgeFence fence =
-          edgePoints(body[0], body[1], cut.torso, w, h);
+      final EdgeFence fence = edgePoints(body[0], body[1], cut.torso, w, h);
       expect(fence.isEmpty, isFalse);
       final Rig whole = makeBody();
       final List<List<double>> full = visibleBody(whole);
-      expect(edgePoints(full[0], full[1], whole.torso, w, h).isEmpty,
-          isTrue);
+      expect(edgePoints(full[0], full[1], whole.torso, w, h).isEmpty, isTrue);
     });
 
     test('nothing spawns in the cut-off zone above the body', () {
@@ -489,8 +598,16 @@ void main() {
       final TargetSpawner sp = TargetSpawner(seed: 4);
       int above = 0;
       for (int i = 0; i < 500; i++) {
-        final Target? t = sp.spawn(640, 360, cut.torso, 0.0, w, h,
-            bodyX: body[0], bodyY: body[1]);
+        final Target? t = sp.spawn(
+          640,
+          360,
+          cut.torso,
+          0.0,
+          w,
+          h,
+          bodyX: body[0],
+          bodyY: body[1],
+        );
         if (t == null) continue;
         if (t.y < minY + cut.torso * 0.5 && t.x >= minX && t.x <= maxX) {
           above += 1;
@@ -527,8 +644,10 @@ void main() {
       expect(t.contains(121, 100, 0.0), isFalse);
       expect(t.contains(double.nan, 100, 0.0), isFalse);
       expect(t.contains(115, 100, 1.5), isFalse);
-      expect(t.containsAny(<double>[500, 100], <double>[500, 100], 0.0),
-          isTrue);
+      expect(
+        t.containsAny(<double>[500, 100], <double>[500, 100], 0.0),
+        isTrue,
+      );
       expect(t.containsAny(<double>[500], <double>[500], 0.0), isFalse);
       expect(t.containsAny(<double>[], <double>[], 0.0), isFalse);
     });
@@ -542,8 +661,15 @@ void main() {
       final Target? first = g.target;
       expect(first, isNotNull);
       rig.points.set(idx['rightWrist']!, first!.x, first.y);
-      final List<Hit> hits =
-          g.update(rig.points, rig.visibility, idx, rig.torso, 0.1, w, h);
+      final List<Hit> hits = g.update(
+        rig.points,
+        rig.visibility,
+        idx,
+        rig.torso,
+        0.1,
+        w,
+        h,
+      );
       expect(hits.length, 1);
       expect(hits.first.points, first.points);
       expect(g.state.score, first.points);
@@ -572,8 +698,15 @@ void main() {
             moved.set(i, rig.points.xs[i] + dx, rig.points.ys[i] + dy);
           }
         }
-        final List<Hit> hits =
-            g.update(moved, rig.visibility, idx, rig.torso, 0.05, w, h);
+        final List<Hit> hits = g.update(
+          moved,
+          rig.visibility,
+          idx,
+          rig.torso,
+          0.05,
+          w,
+          h,
+        );
         expect(hits, isNotEmpty, reason: '${limb[0]}..${limb[1]}');
       }
     });
@@ -581,16 +714,22 @@ void main() {
     test('limb interpolation produces the documented point count', () {
       final ReachEngine g = ReachEngine(mode: timed, duration: 30, seed: 2);
       final Rig rig = makeBody();
-      final List<List<double>> touch =
-          g.touchPoints(rig.points, rig.visibility, idx);
-      final int landmarks =
-          rig.visibility.where((double v) => v >= 0.15).length;
+      final List<List<double>> touch = g.touchPoints(
+        rig.points,
+        rig.visibility,
+        idx,
+      );
+      final int landmarks = rig.visibility
+          .where((double v) => v >= 0.15)
+          .length;
       int segments = 0;
       for (final List<String> limb in limbs) {
         final int a = idx[limb[0]]!;
         final int b = idx[limb[1]]!;
-        if (rig.visibility[a] >= 0.15 && rig.visibility[b] >= 0.15 &&
-            rig.points.finite(a) && rig.points.finite(b)) {
+        if (rig.visibility[a] >= 0.15 &&
+            rig.visibility[b] >= 0.15 &&
+            rig.points.finite(a) &&
+            rig.points.finite(b)) {
           segments += 1;
         }
       }
@@ -619,8 +758,10 @@ void main() {
       expect(g.update(null, null, idx, null, 0.0, w, h), isEmpty);
       expect(g.target, isNull);
       final Rig rig = makeBody();
-      expect(g.update(rig.points, rig.visibility, idx, 0.0, 0.0, w, h),
-          isEmpty);
+      expect(
+        g.update(rig.points, rig.visibility, idx, 0.0, 0.0, w, h),
+        isEmpty,
+      );
       expect(g.target, isNull);
     });
 
@@ -630,7 +771,7 @@ void main() {
       for (final String name in <String>[
         'leftShoulder',
         'rightShoulder',
-        'leftHip'
+        'leftHip',
       ]) {
         rig.visibility[idx[name]!] = 0.0;
       }
@@ -664,8 +805,15 @@ void main() {
       expect(g.endingProgress(2.0), 0.0);
       g.update(rig.points, rig.visibility, idx, rig.torso, 2.5, w, h);
       expect(g.state.phase, ending);
-      g.update(rig.points, rig.visibility, idx, rig.torso,
-          2.0 + endingSeconds, w, h);
+      g.update(
+        rig.points,
+        rig.visibility,
+        idx,
+        rig.torso,
+        2.0 + endingSeconds,
+        w,
+        h,
+      );
       expect(g.state.phase, finished);
       expect(g.target, isNull);
     });
@@ -678,8 +826,10 @@ void main() {
       g.pause(1.0);
       expect(g.state.phase, paused);
       expect(g.elapsed(50.0), closeTo(1.0, 1e-6));
-      expect(g.update(rig.points, rig.visibility, idx, rig.torso, 5.0, w, h),
-          isEmpty);
+      expect(
+        g.update(rig.points, rig.visibility, idx, rig.torso, 5.0, w, h),
+        isEmpty,
+      );
       g.resume(4.0);
       expect(g.state.phase, running);
       expect(g.state.pausedTotal, closeTo(3.0, 1e-6));
@@ -704,8 +854,7 @@ void main() {
     test('summary counts hits, bands and bonus separately', () {
       final ReachEngine g = simulateRun(timed, steps: 300);
       final Summary s = g.summary(20.0);
-      final int bonusHits =
-          g.state.hits.where((Hit hit) => hit.bonus).length;
+      final int bonusHits = g.state.hits.where((Hit hit) => hit.bonus).length;
       expect(s.hits, g.state.hits.length - bonusHits);
       expect(s.bonus, g.state.bonusTaken);
       expect(s.score, g.state.score);
@@ -739,17 +888,22 @@ void main() {
         t += 1 / 30;
         final Points jit = Points.nan(landmarkCount);
         for (int i = 0; i < landmarkCount; i++) {
-          jit.set(i, rig.points.xs[i] + gauss() * 2.0,
-              rig.points.ys[i] + gauss() * 2.0);
+          jit.set(
+            i,
+            rig.points.xs[i] + gauss() * 2.0,
+            rig.points.ys[i] + gauss() * 2.0,
+          );
         }
         noisy.add(jit);
-        final Points? got = tracker.update(PoseFrame(
-          points: jit,
-          visibility: rig.visibility,
-          width: w,
-          height: h,
-          timestamp: t,
-        ));
+        final Points? got = tracker.update(
+          PoseFrame(
+            points: jit,
+            visibility: rig.visibility,
+            width: w,
+            height: h,
+            timestamp: t,
+          ),
+        );
         if (got != null) out.add(got.copy());
       }
 
@@ -758,8 +912,12 @@ void main() {
       List<double> steps(List<Points> track) {
         final List<double> d = <double>[];
         for (int i = 1; i < track.length; i++) {
-          d.add(hypot(track[i].xs[wrist] - track[i - 1].xs[wrist],
-              track[i].ys[wrist] - track[i - 1].ys[wrist]));
+          d.add(
+            hypot(
+              track[i].xs[wrist] - track[i - 1].xs[wrist],
+              track[i].ys[wrist] - track[i - 1].ys[wrist],
+            ),
+          );
         }
         return d;
       }
@@ -771,8 +929,12 @@ void main() {
 
       final List<double> offset = <double>[];
       for (int i = 20; i < out.length; i++) {
-        offset.add(hypot(out[i].xs[wrist] - rig.points.xs[wrist],
-            out[i].ys[wrist] - rig.points.ys[wrist]));
+        offset.add(
+          hypot(
+            out[i].xs[wrist] - rig.points.xs[wrist],
+            out[i].ys[wrist] - rig.points.ys[wrist],
+          ),
+        );
       }
       expect(median(offset), lessThan(6.0));
     });
@@ -784,13 +946,15 @@ void main() {
       double t = 0.0;
       for (int k = 0; k < 60; k++) {
         t += 1 / 30;
-        last = tracker.update(PoseFrame(
-          points: rig.points,
-          visibility: rig.visibility,
-          width: w,
-          height: h,
-          timestamp: t,
-        ));
+        last = tracker.update(
+          PoseFrame(
+            points: rig.points,
+            visibility: rig.visibility,
+            width: w,
+            height: h,
+            timestamp: t,
+          ),
+        );
       }
       expect(last, isNotNull);
       final int wrist = idx['leftWrist']!;
@@ -849,19 +1013,23 @@ void main() {
       double t = 0.0;
       for (int i = 0; i < 40; i++) {
         t += 1 / 30;
-        tracker.update(PoseFrame(
-          points: rig.points,
-          visibility: rig.visibility,
-          width: w,
-          height: h,
-          timestamp: t,
-        ));
+        tracker.update(
+          PoseFrame(
+            points: rig.points,
+            visibility: rig.visibility,
+            width: w,
+            height: h,
+            timestamp: t,
+          ),
+        );
       }
       final BodyModel model = tracker.skeleton.model;
       expect(model.lengths.length, greaterThanOrEqualTo(8));
       expect(model.lengths[LandmarkType.leftElbow], isNotNull);
-      expect(model.lengths[LandmarkType.leftElbow],
-          closeTo(model.lengths[LandmarkType.rightElbow]!, 1e-12));
+      expect(
+        model.lengths[LandmarkType.leftElbow],
+        closeTo(model.lengths[LandmarkType.rightElbow]!, 1e-12),
+      );
     });
 
     test('a joint that leaves the frame is dropped', () {
@@ -870,13 +1038,15 @@ void main() {
       final int wrist = idx['leftWrist']!;
       final Points gone = rig.points.copy();
       gone.set(wrist, -500, -500);
-      tracker.update(PoseFrame(
-        points: gone,
-        visibility: rig.visibility,
-        width: w,
-        height: h,
-        timestamp: 0.0,
-      ));
+      tracker.update(
+        PoseFrame(
+          points: gone,
+          visibility: rig.visibility,
+          width: w,
+          height: h,
+          timestamp: 0.0,
+        ),
+      );
       expect(tracker.discarded, isNotNull);
       expect(tracker.discarded![wrist], isTrue);
     });
@@ -889,40 +1059,52 @@ void main() {
       double t = 0.0;
       for (int i = 0; i < 30; i++) {
         t += 1 / 30;
-        quiet.update(PoseFrame(
-          points: rig.points,
-          visibility: rig.visibility,
-          width: w,
-          height: h,
-          timestamp: t,
-        ));
+        quiet.update(
+          PoseFrame(
+            points: rig.points,
+            visibility: rig.visibility,
+            width: w,
+            height: h,
+            timestamp: t,
+          ),
+        );
       }
       final double restX = quiet.points!.xs[wrist];
 
       final Points nudged = rig.points.copy();
-      nudged.set(wrist, rig.points.xs[wrist] + 180.0 * 0.002,
-          rig.points.ys[wrist]);
+      nudged.set(
+        wrist,
+        rig.points.xs[wrist] + 180.0 * 0.002,
+        rig.points.ys[wrist],
+      );
       t += 1 / 30;
-      quiet.update(PoseFrame(
-        points: nudged,
-        visibility: rig.visibility,
-        width: w,
-        height: h,
-        timestamp: t,
-      ));
+      quiet.update(
+        PoseFrame(
+          points: nudged,
+          visibility: rig.visibility,
+          width: w,
+          height: h,
+          timestamp: t,
+        ),
+      );
       expect((quiet.points!.xs[wrist] - restX).abs(), lessThan(0.30));
 
       final Points shoved = rig.points.copy();
-      shoved.set(wrist, rig.points.xs[wrist] + 180.0 * 0.5,
-          rig.points.ys[wrist]);
+      shoved.set(
+        wrist,
+        rig.points.xs[wrist] + 180.0 * 0.5,
+        rig.points.ys[wrist],
+      );
       t += 1 / 30;
-      quiet.update(PoseFrame(
-        points: shoved,
-        visibility: rig.visibility,
-        width: w,
-        height: h,
-        timestamp: t,
-      ));
+      quiet.update(
+        PoseFrame(
+          points: shoved,
+          visibility: rig.visibility,
+          width: w,
+          height: h,
+          timestamp: t,
+        ),
+      );
       expect(quiet.points!.xs[wrist], greaterThan(restX + 40.0));
     });
 
@@ -932,13 +1114,15 @@ void main() {
       double t = 0.0;
       for (int i = 0; i < 40; i++) {
         t += 1 / 30;
-        tracker.update(PoseFrame(
-          points: rig.points,
-          visibility: rig.visibility,
-          width: w,
-          height: h,
-          timestamp: t,
-        ));
+        tracker.update(
+          PoseFrame(
+            points: rig.points,
+            visibility: rig.visibility,
+            width: w,
+            height: h,
+            timestamp: t,
+          ),
+        );
       }
       expect(tracker.points, isNotNull);
       expect(tracker.torso, isNotNull);
@@ -955,17 +1139,22 @@ void main() {
       final Points small = Points.nan(landmarkCount);
       for (int i = 0; i < landmarkCount; i++) {
         if (rig.visibility[i] >= 0.15) {
-          small.set(i, 100 + rig.points.xs[i] * 0.02,
-              100 + rig.points.ys[i] * 0.02);
+          small.set(
+            i,
+            100 + rig.points.xs[i] * 0.02,
+            100 + rig.points.ys[i] * 0.02,
+          );
         }
       }
-      tracker.update(PoseFrame(
-        points: small,
-        visibility: rig.visibility,
-        width: w,
-        height: h,
-        timestamp: 0.0,
-      ));
+      tracker.update(
+        PoseFrame(
+          points: small,
+          visibility: rig.visibility,
+          width: w,
+          height: h,
+          timestamp: 0.0,
+        ),
+      );
       expect(tracker.torso, isNull);
     });
 
@@ -974,111 +1163,52 @@ void main() {
     });
   });
 
-  group('menus, pause and summary', () {
-    test('pause has continue and finish, both touchable', () {
-      final Zones z = pauseZones(w, h);
-      expect(z.has('resume'), isTrue);
-      expect(z.has('finish'), isTrue);
-      expect(z['resume']!.touchable, isTrue);
-      expect(z['finish']!.touchable, isTrue);
-    });
-
-    test('the panel never swallows its own buttons', () {
-      final Zones z = pauseZones(w, h);
-      expect(z.at(z['resume']!.cx, z['resume']!.cy), 'resume');
-      expect(z.at(z['finish']!.cx, z['finish']!.cy), 'finish');
-      expect(z.at(z['panel']!.x + 4, z['panel']!.y + 4), 'panel');
-    });
-
-    test('the stop button opens pause, continue and finish work', () {
-      final ReachLogic logic = ReachLogic(width: w, height: h);
+  group('pause, finish and summary', () {
+    test('pause freezes play, keep going resumes it', () {
+      final ReachLogic logic = ReachLogic();
       logic.begin();
-      final Rig rig = makeBody();
-      logic.step(
-          PoseFrame(
-            points: rig.points,
-            visibility: rig.visibility,
-            width: w,
-            height: h,
-            timestamp: 0.0,
-          ),
-          0.0);
-      final Zone stop = logic.zones['stop']!;
-      expect(stop.touchable, isTrue);
-      logic.pointerDown(stop.cx, stop.cy);
-      logic.pointerUp(stop.cx, stop.cy);
+      logic.now = 3.0;
+      logic.pause();
       expect(logic.showPause, isTrue);
-      expect(logic.zones.has('resume'), isTrue);
-
-      final Zone resume = logic.zones['resume']!;
-      logic.pointerDown(resume.cx, resume.cy);
-      logic.pointerUp(resume.cx, resume.cy);
+      logic.now = 9.0;
+      logic.resume();
       expect(logic.showPause, isFalse);
       expect(logic.engine.state.phase, running);
+    });
 
-      logic.pointerDown(stop.cx, stop.cy);
-      logic.pointerUp(stop.cx, stop.cy);
-      final Zone finishBtn = logic.zones['finish']!;
-      logic.pointerDown(finishBtn.cx, finishBtn.cy);
-      logic.pointerUp(finishBtn.cx, finishBtn.cy);
+    test('finish now ends the session and shows the summary once', () {
+      final ReachLogic logic = ReachLogic();
+      int dones = 0;
+      logic.onDoneSound = () => dones++;
+      logic.begin();
+      logic.now = 2.0;
+      logic.pause();
+      logic.finish();
       expect(logic.engine.state.phase, finished);
       expect(logic.showSummary, isTrue);
+      logic.finish();
+      expect(dones, 1);
     });
 
-    test('tapping the pause panel itself does nothing', () {
-      final ReachLogic logic = ReachLogic(width: w, height: h);
+    test('again, main menu and close each do their job', () {
+      final ReachLogic logic = ReachLogic();
+      bool closed = false;
+      logic.onClose = () => closed = true;
       logic.begin();
-      logic.engine.pause(0.0);
-      logic.rebuildZones();
-      final Zone panel = logic.zones['panel']!;
-      logic.pointerDown(panel.x + 4, panel.y + 4);
-      logic.pointerUp(panel.x + 4, panel.y + 4);
-      expect(logic.showPause, isTrue);
-    });
-
-    test('summary has again, menu and close', () {
-      final Zones z = summaryZones(w, h);
-      for (final String k in <String>['again', 'menu', 'close']) {
-        expect(z.has(k), isTrue, reason: k);
-        expect(z[k]!.touchable, isTrue, reason: k);
-      }
-      expect(overlapping(z), isEmpty);
-    });
-
-    test('the three summary buttons each do their job', () {
-      final ReachLogic logic = ReachLogic(width: w, height: h);
-      logic.begin();
-      logic.engine.finish(1.0);
-      logic.finishedAt = 1.0;
-      logic.rebuildZones();
-      expect(logic.showSummary, isTrue);
-
-      final Zone menu = logic.zones['menu']!;
-      logic.pointerDown(menu.cx, menu.cy);
-      logic.pointerUp(menu.cx, menu.cy);
+      logic.finish();
+      logic.toMenu();
       expect(logic.page, pageMenu);
-
       logic.begin();
-      logic.engine.finish(1.0);
-      logic.finishedAt = 1.0;
-      logic.rebuildZones();
-      final Zone again = logic.zones['again']!;
-      logic.pointerDown(again.cx, again.cy);
-      logic.pointerUp(again.cx, again.cy);
       expect(logic.page, pagePlay);
       expect(logic.engine.state.phase, running);
-
-      logic.engine.finish(2.0);
-      logic.finishedAt = 2.0;
-      logic.rebuildZones();
-      final Zone close = logic.zones['close']!;
-      logic.pointerDown(close.cx, close.cy);
-      logic.pointerUp(close.cx, close.cy);
+      logic.finish();
+      logic.close();
       expect(logic.closed, isTrue);
+      expect(closed, isTrue);
     });
 
     test('the summary fades in over 0.9 seconds', () {
-      final ReachLogic logic = ReachLogic(width: w, height: h);
+      final ReachLogic logic = ReachLogic();
       logic.begin();
       logic.finishedAt = 10.0;
       expect(logic.summaryAlpha(10.0), 0.0);
@@ -1088,79 +1218,27 @@ void main() {
       expect(summaryFade, 0.9);
     });
 
-    test('menu zones never overlap and stay on screen', () {
-      for (final List<double> size in <List<double>>[
-        <double>[640, 480],
-        <double>[1280, 720],
-        <double>[1920, 1080],
-      ]) {
-        for (final String mode in <String>[timed, calm]) {
-          final Zones z = menuZones(size[0], size[1], mode);
-          expect(overlapping(z), isEmpty,
-              reason: 'menu $mode ${size[0]}x${size[1]}');
-          expect(offScreen(z, size[0], size[1]), isEmpty,
-              reason: 'menu $mode ${size[0]}x${size[1]}');
-          for (final String k in z.keys) {
-            expect(z[k]!.touchable, isTrue, reason: '$mode $k');
-          }
-        }
-      }
-    });
-
-    test('pause and summary fit 640x480 and 1920x1080', () {
-      for (final List<double> size in <List<double>>[
-        <double>[640, 480],
-        <double>[1920, 1080],
-      ]) {
-        final Zones p = pauseZones(size[0], size[1]);
-        expect(offScreen(p, size[0], size[1]), isEmpty,
-            reason: 'pause ${size[0]}x${size[1]}');
-        expect(overlapping(p, ignore: <String>{'panel'}), isEmpty);
-        expect(p['resume']!.touchable, isTrue);
-        expect(p['finish']!.touchable, isTrue);
-
-        final Zones s = summaryZones(size[0], size[1]);
-        expect(offScreen(s, size[0], size[1]), isEmpty,
-            reason: 'summary ${size[0]}x${size[1]}');
-        expect(overlapping(s), isEmpty);
-        for (final String k in <String>['again', 'menu', 'close']) {
-          expect(s[k]!.touchable, isTrue, reason: '$k ${size[0]}');
-        }
-      }
-    });
-
-    test('the pause buttons sit inside the panel', () {
-      for (final List<double> size in <List<double>>[
-        <double>[640, 480],
-        <double>[1280, 720],
-        <double>[1920, 1080],
-      ]) {
-        final Zones z = pauseZones(size[0], size[1]);
-        final Zone panel = z['panel']!;
-        for (final String k in <String>['resume', 'finish']) {
-          final Zone b = z[k]!;
-          expect(b.x, greaterThanOrEqualTo(panel.x));
-          expect(b.x1, lessThanOrEqualTo(panel.x1));
-          expect(b.y, greaterThanOrEqualTo(panel.y));
-          expect(b.y1, lessThanOrEqualTo(panel.y1));
-        }
-      }
-    });
-
-    test('the play screen only offers stop', () {
-      final Zones z = playZones(w, h);
-      expect(z.keys.toList(), <String>['stop']);
-      expect(z['stop']!.touchable, isTrue);
-      expect(offScreen(z, w, h), isEmpty);
-    });
-
-    test('resize relays out every screen', () {
-      final ReachLogic logic = ReachLogic(width: w, height: h);
-      logic.resize(640, 480);
-      expect(offScreen(logic.zones, 640, 480), isEmpty);
+    test('the clock ends the game even when the body has left', () {
+      final ReachLogic logic = ReachLogic(seed: 2);
+      logic.setMinutes(1);
       logic.begin();
-      logic.resize(1920, 1080);
-      expect(offScreen(logic.zones, 1920, 1080), isEmpty);
+      final Rig rig = makeBody(cx: 240, cy: 300, torso: 140);
+      logic.step(
+        PoseFrame(
+          points: rig.points,
+          visibility: rig.visibility,
+          width: 480,
+          height: 640,
+          timestamp: 0.0,
+        ),
+        0.0,
+      );
+      expect(logic.engine.state.started, isNotNull);
+      for (int i = 1; i <= 70; i++) {
+        logic.step(null, i * 1.0);
+      }
+      expect(logic.engine.state.phase, finished);
+      expect(logic.showSummary, isTrue);
     });
   });
 
@@ -1175,8 +1253,10 @@ void main() {
     );
 
     test('calm lists neither score nor bonus', () {
-      final List<String> labels =
-          summaryStats(rich, calm).map((List<String> r) => r[0]).toList();
+      final List<String> labels = summaryStats(
+        rich,
+        calm,
+      ).map((List<String> r) => r[0]).toList();
       expect(labels, <String>['touched', 'time']);
       expect(labels, isNot(contains('score')));
       expect(labels, isNot(contains('bonus')));
@@ -1184,8 +1264,7 @@ void main() {
 
     test('timed lists score first and bonus last', () {
       final List<List<String>> stats = summaryStats(rich, timed);
-      final List<String> labels =
-          stats.map((List<String> r) => r[0]).toList();
+      final List<String> labels = stats.map((List<String> r) => r[0]).toList();
       expect(labels, <String>['score', 'touched', 'time', 'bonus']);
       expect(stats.first[1], '1240');
       expect(stats.last[1], '3');
@@ -1202,27 +1281,18 @@ void main() {
     test('the band breakdown is sorted and complete', () {
       expect(bandBreakdown(rich), 'far 9   near 12   very_far 17');
       expect(
-          bandBreakdown(const Summary(
+        bandBreakdown(
+          const Summary(
             score: 0,
             hits: 0,
             misses: 0,
             bonus: 0,
             seconds: 0,
             bands: <String, int>{},
-          )),
-          '');
-    });
-
-    test('drawing a summary at any alpha and mode never throws', () {
-      for (final String mode in <String>[timed, calm]) {
-        for (final double a in <double>[0.0, 0.2, 0.5, 1.0]) {
-          final ui.PictureRecorder rec = ui.PictureRecorder();
-          final Canvas canvas = Canvas(rec);
-          drawSummary(canvas, const Size(w, h), summaryZones(w, h), rich,
-              mode, a);
-          rec.endRecording().dispose();
-        }
-      }
+          ),
+        ),
+        '',
+      );
     });
   });
 
@@ -1282,22 +1352,6 @@ void main() {
         }
       }
     });
-
-    test('in-game ui uses no material buttons', () {
-      const List<String> banned = <String>[
-        'ElevatedButton',
-        'TextButton',
-        'OutlinedButton',
-        'IconButton',
-        'FloatingActionButton',
-        'MaterialButton',
-      ];
-      for (final String src in reachSources()) {
-        for (final String word in banned) {
-          expect(src.contains(word), isFalse, reason: 'found $word');
-        }
-      }
-    });
   });
 
   group('pose source is the only platform boundary', () {
@@ -1325,8 +1379,9 @@ void main() {
     });
 
     test('an unsupported source explains itself and never crashes', () async {
-      final UnsupportedPoseSource none =
-          UnsupportedPoseSource('tracking needs a phone');
+      final UnsupportedPoseSource none = UnsupportedPoseSource(
+        'tracking needs a phone',
+      );
       expect(none.supported, isFalse);
       expect(await none.start(), isFalse);
       expect(none.latest, isNull);
@@ -1335,7 +1390,7 @@ void main() {
     });
 
     test('the game still runs with no pose at all', () {
-      final ReachLogic logic = ReachLogic(width: w, height: h);
+      final ReachLogic logic = ReachLogic();
       logic.trackingNote = 'body tracking needs a phone';
       expect(logic.inMenu, isTrue);
       logic.begin();
@@ -1345,12 +1400,15 @@ void main() {
       expect(logic.tracking, isFalse);
       expect(logic.engine.state.phase, running);
       expect(logic.engine.target, isNull);
-      expect(logic.zones.has('stop'), isTrue);
     });
 
     test('a driven fake source plays the game end to end', () {
-      final ReachLogic logic =
-          ReachLogic(width: w, height: h, mode: timed, seed: 5);
+      final ReachLogic logic = ReachLogic(
+        width: w,
+        height: h,
+        mode: timed,
+        seed: 5,
+      );
       logic.begin();
       final Rig rig = makeBody();
       double t = 0.0;
@@ -1359,18 +1417,20 @@ void main() {
         t += 0.05;
         final Points p = rig.points.copy();
         final Target? tg = logic.engine.target;
-        if (tg != null) {
-          p.set(idx['rightWrist']!, tg.x, tg.y);
+        final ViewMap? v = logic.view;
+        if (tg != null && v != null) {
+          p.set(idx['rightWrist']!, tg.x / v.s, tg.y / v.s);
         }
         logic.step(
-            PoseFrame(
-              points: p,
-              visibility: rig.visibility,
-              width: w,
-              height: h,
-              timestamp: t,
-            ),
-            t);
+          PoseFrame(
+            points: p,
+            visibility: rig.visibility,
+            width: w,
+            height: h,
+            timestamp: t,
+          ),
+          t,
+        );
         hits = logic.engine.state.hits.length;
       }
       expect(logic.tracking, isTrue);
@@ -1433,17 +1493,19 @@ void main() {
   });
 
   group('the widget opens on every platform', () {
-    testWidgets('desktop shows the menu and explains tracking',
-        (WidgetTester tester) async {
-      await tester.pumpWidget(MaterialApp(
-        home: Scaffold(
-          body: ReachGame(
-            sound: false,
-            poseSource:
-                UnsupportedPoseSource('tracking needs a phone'),
+    testWidgets('desktop shows the menu and explains tracking', (
+      WidgetTester tester,
+    ) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: ReachGame(
+              sound: false,
+              poseSource: UnsupportedPoseSource('tracking needs a phone'),
+            ),
           ),
         ),
-      ));
+      );
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 32));
       expect(find.byType(ReachGame), findsOneWidget);
@@ -1451,24 +1513,27 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('a tap on begin starts the session',
-        (WidgetTester tester) async {
-      await tester.pumpWidget(MaterialApp(
-        home: Scaffold(
-          body: ReachGame(
-            sound: false,
-            poseSource: FakePoseSource(),
+    testWidgets('a tap on begin starts the session', (
+      WidgetTester tester,
+    ) async {
+      tester.view.physicalSize = const Size(1080, 2340);
+      tester.view.devicePixelRatio = 2.6;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: ReachGame(sound: false, poseSource: FakePoseSource()),
           ),
         ),
-      ));
+      );
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 32));
-
-      final _ReachProbe probe = _ReachProbe(tester);
-      final Zone begin = probe.logic.zones['begin']!;
-      await tester.tapAt(Offset(begin.cx, begin.cy));
+      await tester.tap(find.text('begin'));
       await tester.pump();
-      expect(probe.logic.page, pagePlay);
+      final ReachGameState st = tester.state<ReachGameState>(
+        find.byType(ReachGame),
+      );
+      expect(st.logic.page, pagePlay);
       expect(tester.takeException(), isNull);
     });
 
@@ -1476,11 +1541,13 @@ void main() {
       tester.view.physicalSize = const Size(640, 480);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(tester.view.reset);
-      await tester.pumpWidget(MaterialApp(
-        home: Scaffold(
-          body: ReachGame(sound: false, poseSource: FakePoseSource()),
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: ReachGame(sound: false, poseSource: FakePoseSource()),
+          ),
         ),
-      ));
+      );
       await tester.pump();
       tester.view.physicalSize = const Size(1920, 1080);
       await tester.pump();
@@ -1488,15 +1555,4 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   });
-}
-
-class _ReachProbe {
-  _ReachProbe(WidgetTester tester) {
-    final CustomPaint paint = tester
-        .widgetList<CustomPaint>(find.byType(CustomPaint))
-        .firstWhere((CustomPaint p) => p.painter is ReachPainter);
-    logic = (paint.painter as ReachPainter).logic;
-  }
-
-  late final ReachLogic logic;
 }

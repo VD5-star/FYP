@@ -8,33 +8,10 @@ import numpy as np
 
 try:
     from pose_sim import IDX
-except ImportError:  # pragma: no cover
+except ImportError:
     IDX = {}
 
 class VelocityTracker:
-    """Filtered per-landmark velocity, in torso lengths per second.
-
-
-    Differencing is a high-pass operation: its transfer function is
-    ``2·sin(ωT/2)``, so it amplifies exactly the high-frequency noise that
-    position filtering was meant to suppress. Differentiating an already-smooth
-    position signal still produces a noisy velocity.
-
-    The cutoff used here matches MediaPipe's own choice for the same job.
-    `pose_landmark_filtering.pbtxt` sets ``derivate_cutoff: 1.0`` and its comment
-    records the resulting coefficient:
-
-        "Derivative cutoff 1.0 results into ~0.17 alpha in landmark EMA filter"
-
-    So 0.17 is not a guess — it is the value Google tuned for smoothing the
-    derivative of these same landmarks.
-
-
-    A velocity in pixels per second means nothing without knowing the distance
-    to the camera and the resolution. Dividing by torso length removes both, so
-    one threshold works at any distance — which is the same reason torso length
-    is used for every other normalisation in this engine.
-    """
 
     ALPHA = 0.17
 
@@ -45,7 +22,6 @@ class VelocityTracker:
 
     def update(self, points: np.ndarray, torso: float | None,
                timestamp: float) -> np.ndarray | None:
-        """Returns filtered per-landmark speed, or None until it has two frames."""
         if torso is None or torso <= 0:
             self.reset()
             return None
@@ -82,11 +58,6 @@ class VelocityTracker:
 
 
 class SignedVelocity:
-    """Filtered signed rate of change of one scalar, such as a joint angle.
-
-    Separate from [VelocityTracker] because a *signed* rate is what reveals a
-    turnaround, and a magnitude cannot. Used by the zero-crossing rep detector.
-    """
 
     ALPHA = 0.17
 
@@ -145,30 +116,6 @@ BONES: list[tuple[str, str]] = [
 
 
 class BoneLengthMonitor:
-    """Flags landmarks whose bone lengths have become impossible.
-
-
-    A femur does not change length. When the knee landmark snaps onto the other
-    leg — the classic pose-estimation failure — the thigh segment changes length
-    immediately and unmistakably, while the *velocity* of the jump may be small
-    if the legs are close together.
-
-    So this catches the failure that velocity gating misses, and it needs no
-    extra inference.
-
-
-    A limb pointing toward the camera projects shorter. That is correct
-    behaviour, not a fault, and it can legitimately halve a segment's apparent
-    length.
-
-    Two consequences:
-
-    1. The tolerance must be generous. 35% is chosen to sit above ordinary
-       foreshortening during in-plane exercise while still catching a snap.
-    2. A **running median** is the reference, not a single calibration frame.
-       The median tracks the user's actual working range over recent seconds,
-       so a change of posture does not raise a permanent false alarm.
-    """
 
     def __init__(self, tolerance: float = 0.35, window: int = 45,
                  min_samples: int = 15) -> None:
@@ -189,18 +136,13 @@ class BoneLengthMonitor:
 
     def update(self, points: np.ndarray, visibility: np.ndarray,
                torso: float | None) -> set[str]:
-        """Returns the names of landmarks implicated in an impossible bone.
-
-        Both endpoints are implicated, because the measurement cannot say which
-        of the two moved.
-        """
         suspect: set[str] = set()
         if torso is None or torso <= 0 or not IDX:
             return suspect
 
         for bone in BONES:
             a, b = bone
-            if a not in IDX or b not in IDX:  # pragma: no cover
+            if a not in IDX or b not in IDX:
                 continue
             ia, ib = IDX[a], IDX[b]
 
@@ -228,20 +170,9 @@ class BoneLengthMonitor:
             history.clear()
 
 def angle_3d(world_points: np.ndarray, a: str, vertex: str, c: str) -> float | None:
-    """Interior joint angle computed in 3D world space.
-
-    MediaPipe's world landmarks are metric and body-centred, so this angle does
-    not change when the subject rotates relative to the camera — unlike the
-    projected 2D angle.
-
-    That invariance is real but it is bought with a weakly-supervised depth
-    estimate. The depth is a plausible completion from a body model, not a
-    measurement, so this is **not** treated as more accurate than the 2D angle.
-    It is used only for [angle_disagreement].
-    """
     try:
         ia, iv, ic = IDX[a], IDX[vertex], IDX[c]
-    except KeyError:  # pragma: no cover
+    except KeyError:
         return None
 
     v1 = world_points[ia] - world_points[iv]
@@ -257,30 +188,12 @@ def angle_3d(world_points: np.ndarray, a: str, vertex: str, c: str) -> float | N
 
 def angle_disagreement(angle_2d: float | None,
                        angle_3d_value: float | None) -> float | None:
-    """How far the projected and 3D angles differ, in degrees.
-
-
-    Neither angle is ground truth. The 2D angle is wrong when the limb is
-    foreshortened; the 3D angle is uncertain when depth is hard to infer — and
-    those are the *same* situations. So their disagreement is a usable proxy for
-    "this joint is badly positioned relative to the camera".
-
-    Google's own guidance supports treating 2D as primary: their pose
-    classification documentation states that 2D angles "vary according to the
-    angle between the subject and the camera" and that the best results come
-    from a head-on view, then suggests trying the z coordinate to *see if it
-    performs better* — a hedge, not a recommendation.
-
-    So this is used to **suppress** feedback, never to correct an angle.
-    Showing nothing beats showing a confidently wrong number.
-    """
     if angle_2d is None or angle_3d_value is None:
         return None
     return abs(angle_2d - angle_3d_value)
 
 @dataclass
 class TrustReport:
-    """Why this frame should or should not be believed."""
 
     trustworthy: bool
     reasons: list[str] = field(default_factory=list)
@@ -290,12 +203,6 @@ class TrustReport:
 
 
 class ReliabilityMonitor:
-    """Combines the fast checks into one per-frame verdict.
-
-    Deliberately *not* a replacement for the visibility gate — the two catch
-    different failures. This adds the fast half that visibility, lagged 233 ms
-    by MediaPipe's own smoothing, cannot provide.
-    """
 
     def __init__(self, max_speed: float = 12.0,
                  max_disagreement: float = 30.0) -> None:

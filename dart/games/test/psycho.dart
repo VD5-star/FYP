@@ -1,8 +1,8 @@
 import 'dart:math' as math;
 import 'dart:typed_data';
 
-import '../core/synth.dart';
-import 'fft.dart';
+import 'package:psybot_games/core/synth.dart';
+import 'package:psybot_games/attend/fft.dart';
 
 const Map<String, double> psychoLimits = <String, double>{
   'sharp': 0.80,
@@ -46,8 +46,7 @@ double sharpness(Float64List x, {int sr = sampleRate}) {
   for (int i = 0; i < mag.length; i++) {
     final double p = mag[i] * mag[i];
     final double z = _bark(f[i]);
-    final double w =
-        z < 15.8 ? 1.0 : 0.15 * math.exp(0.42 * (z - 15.8)) + 0.85;
+    final double w = z < 15.8 ? 1.0 : 0.15 * math.exp(0.42 * (z - 15.8)) + 0.85;
     tot += p;
     acc += p * z * w;
   }
@@ -55,8 +54,7 @@ double sharpness(Float64List x, {int sr = sampleRate}) {
   return 0.11 * acc / tot;
 }
 
-double trebleShare(Float64List x,
-    {int sr = sampleRate, double cut = 1500.0}) {
+double trebleShare(Float64List x, {int sr = sampleRate, double cut = 1500.0}) {
   final Float64List seg = _head(x, sr);
   final Float64List mag = magnitudeSpectrum(seg);
   final Float64List f = rfftFreq(seg.length, 1.0 / sr);
@@ -240,8 +238,16 @@ double roughness(Float64List x, {int sr = sampleRate}) {
 }
 
 class PsychoReport {
-  PsychoReport(this.name, this.sharp, this.rough, this.treble, this.harsh,
-      this.tonal, this.crestFactor, this.centre);
+  PsychoReport(
+    this.name,
+    this.sharp,
+    this.rough,
+    this.treble,
+    this.harsh,
+    this.tonal,
+    this.crestFactor,
+    this.centre,
+  );
 
   final String name;
   final double sharp;

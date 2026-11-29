@@ -9,7 +9,7 @@ from anchor import JointAnchor
 from angles import IDX
 from occlusion import OcclusionTracker
 from skeleton import SkeletonCalibrator, apply_model, torso_length
-MODEL_PATH = Path(__file__).parent / "pose_landmarker_lite.task"
+MODEL_PATH = Path(__file__).resolve().parents[3] / "fit" / "models" / "pose" / "pose_landmarker_lite.task"
 BONES = [
     ("leftShoulder", "leftElbow"), ("leftElbow", "leftWrist"),
     ("rightShoulder", "rightElbow"), ("rightElbow", "rightWrist"),

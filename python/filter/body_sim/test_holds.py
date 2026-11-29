@@ -23,7 +23,6 @@ def check(condition: bool, message: str) -> None:
 
 def drive(bend_of, seconds: float = 8.0, noise: float = 3.0,
           seed: int = 0, detector: HoldDetector | None = None):
-    """Runs a detector over a movement, returning it and any completed holds."""
     rng = np.random.default_rng(seed)
     detector = detector or HoldDetector()
     events = []
@@ -50,24 +49,12 @@ def test_a_still_position_is_detected_as_a_hold() -> None:
 
 
 def test_continuous_movement_is_not_a_hold() -> None:
-    """The defect this pins.
-
-    A first threshold of 2.0 torso lengths per second was reasoned from the
-    noise floor rather than measured, and a person doing continuous full squats
-    was recorded as holding a position for eight unbroken seconds.
-
-    Measuring the real speeds settled it: standing still peaks at 0.85 and a
-    normal squat medians at 1.27. The gap is far narrower than intuition
-    suggests.
-    """
     _, events = drive(lambda i: (math.sin(2 * math.pi * i / 40) + 1) / 2 * 0.9)
     check(not events,
           f'continuous squatting produced {len(events)} phantom holds')
 
 
 def test_a_small_wobble_does_not_break_a_hold() -> None:
-    """Real holds include small corrections. A detector that abandons on the
-    first one is unusable."""
     _, events = drive(
         lambda i: 0.4 + 0.01 * math.sin(2 * math.pi * i / 25))
     check(len(events) == 1, f'a wobbling hold gave {len(events)} holds')
@@ -86,7 +73,6 @@ def test_a_hold_ends_when_movement_starts() -> None:
 
 
 def test_a_brief_pause_is_not_a_hold() -> None:
-    """Below the minimum duration it is a pause, not a hold."""
     detector = HoldDetector(min_duration=3.0)
     _, events = drive(
         lambda i: 0.4 if i < 45 else (math.sin(2 * math.pi * i / 40) + 1) / 2 * 0.9,
@@ -96,8 +82,6 @@ def test_a_brief_pause_is_not_a_hold() -> None:
 
 
 def test_steadiness_distinguishes_calm_from_trembling() -> None:
-    """Thirty seconds of trembling is a different event from thirty seconds of
-    calm, and the engine can report which without interpreting it."""
     _, calm = drive(lambda i: 0.4, noise=1.0, seed=1)
     _, shaky = drive(lambda i: 0.4, noise=6.0, seed=1)
 
@@ -109,7 +93,6 @@ def test_steadiness_distinguishes_calm_from_trembling() -> None:
 
 
 def test_lost_tracking_does_not_abandon_a_hold() -> None:
-    """A single dropped frame is not evidence that the person moved."""
     detector = HoldDetector()
     rng = np.random.default_rng(0)
     t = 0.0
@@ -168,12 +151,6 @@ def test_every_preset_is_coherent() -> None:
 
 
 def test_presets_only_track_reliable_joints() -> None:
-    """Every preset tracks a large joint in the camera plane.
-
-    Movements depending on rotation, small joints or depth are absent - not
-    because they are unimportant, but because a single phone camera cannot
-    measure them honestly.
-    """
     allowed = {'Knee', 'Hip', 'Elbow', 'Shoulder'}
     for name, exercise in EXERCISES.items():
         check(exercise.joint in allowed,
@@ -194,7 +171,7 @@ def main() -> int:
     for test in tests:
         try:
             test()
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             _failures.append(f'{test.__name__} raised {exc!r}')
 
     print(f'\n  {_passes} checks passed, {len(_failures)} failed')

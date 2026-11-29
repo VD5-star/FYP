@@ -15,7 +15,6 @@ DEAD_ZONE_FRACTION = 0.5
 
 @dataclass
 class CalibrationResult:
-    """The outcome of a calibration attempt."""
 
     ok: bool
     reason: str = ""
@@ -32,20 +31,6 @@ class CalibrationResult:
 
 
 class RangeCalibrator:
-    """Learns one joint's range of motion from a guided movement.
-
-    Usage: ask the user to perform the movement slowly two or three times, feed
-    every frame's angle, then call `result()`.
-
-
-    The extremes of a tracked movement are the least reliable samples in it -
-    the deepest point of a squat is where the thighs occlude the knees, and a
-    single bad frame there would set the threshold for every future session.
-
-    The 5th and 95th percentiles discard that tail. This costs a little range
-    and buys immunity to exactly the failure that would be most damaging,
-    because a calibration error is permanent in a way a per-frame error is not.
-    """
 
     def __init__(self, name: str, inverted: bool = False,
                  min_samples: int = 60) -> None:
@@ -60,7 +45,6 @@ class RangeCalibrator:
         self._samples: list[float] = []
 
     def add(self, angle: float | None) -> None:
-        """Feed one frame. None (an unreliable angle) is ignored, not stored."""
         if angle is not None:
             self._samples.append(float(angle))
 
@@ -119,17 +103,10 @@ class RangeCalibrator:
 
 @dataclass
 class UserProfile:
-    """Calibrated thresholds for one person, persisted between sessions.
-
-    Stores only joint angles in degrees. No images, no landmark coordinates, no
-    identifying information - a body-tracking app should keep the least it can,
-    and angles are the least that is useful.
-    """
 
     exercises: dict[str, dict[str, float]] = field(default_factory=dict)
 
     def store(self, exercise: str, result: CalibrationResult) -> bool:
-        """Records a calibration. Returns False if it was not usable."""
         if not result.ok or result.config is None:
             return False
         self.exercises[exercise] = {
@@ -142,11 +119,6 @@ class UserProfile:
 
     def config_for(self, exercise: str,
                    default: HysteresisConfig) -> HysteresisConfig:
-        """The calibrated config, or the supplied default.
-
-        Falling back to the default is the correct behaviour for an uncalibrated
-        user, and the caller does not need to special-case it.
-        """
         stored = self.exercises.get(exercise)
         if stored is None:
             return default
@@ -169,11 +141,6 @@ class UserProfile:
 
     @classmethod
     def load(cls, path: str | Path) -> "UserProfile":
-        """Loads a profile, returning an empty one if anything is wrong.
-
-        A corrupt profile means an uncalibrated user, which is a state the rest
-        of the system already handles. It does not mean a crash.
-        """
         try:
             raw = json.loads(Path(path).read_text(encoding="utf-8"))
             exercises = raw.get("exercises", {})

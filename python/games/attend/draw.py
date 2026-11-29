@@ -1,292 +1,317 @@
 from __future__ import annotations
-from collections import OrderedDict
 import cv2
 import numpy as np
 import session as S
 import sounds
 from ui import Rect, Zones
-BG = (30, 28, 26)
-TEXT = (226, 222, 216)
-DIM = (168, 163, 156)
-FAINT = (112, 108, 103)
-CARD = (58, 54, 50)
-CARD_ON = (86, 96, 100)
-EDGE = (104, 99, 94)
-ACCENT = (198, 212, 216)
-FONT = cv2.FONT_HERSHEY_SIMPLEX
-PANEL = (44, 41, 38)
-VEIL = 0.42
-CACHE_KEEP = 8
-SLIDER_PAD = 22
-ORB = (13, 12, 10)
-DRIFT_ORBS = 3
-DRIFT_SPEED = 0.10
-DRIFT_SHRINK = 8
-_mix_cache: OrderedDict = OrderedDict()
-def blend(scenes: dict, weights: dict, w: int, h: int) -> np.ndarray:
-    live = [(n, v) for n, v in weights.items() if v > 0.002]
-    if not live:
-        return np.full((h, w, 3), BG, np.uint8)
-    if len(live) == 1:
-        return scenes[live[0][0]]
-    key = tuple(sorted((n, round(v, 2)) for n, v in live)) + (w, h)
-    hit = _mix_cache.get(key)
-    if hit is not None:
-        _mix_cache.move_to_end(key)
-        return hit
-    tot = sum(v for _, v in live)
-    acc = np.zeros((h, w, 3), np.float32)
-    for n, v in live:
-        acc += scenes[n].astype(np.float32) * (v / tot)
-    out = np.clip(acc, 0, 255).astype(np.uint8)
-    _mix_cache[key] = out
-    while len(_mix_cache) > CACHE_KEEP:
-        _mix_cache.popitem(last=False)
-    return out
-def darken(canvas: np.ndarray, amount: float) -> None:
-    if amount <= 0.001:
-        return
-    cv2.convertScaleAbs(canvas, dst=canvas, alpha=1.0 - amount, beta=0.0)
-def _text_mid(canvas, txt, rect: Rect, scale=0.5, col=TEXT, thick=1):
-    (tw, th), _ = cv2.getTextSize(txt, FONT, scale, thick)
-    cv2.putText(canvas, txt, (rect.cx - tw // 2, rect.cy + th // 2),
-                FONT, scale, col, thick, cv2.LINE_AA)
-def _centre(canvas, txt, y, scale, col, thick=1):
-    h, w = canvas.shape[:2]
-    (tw, th), _ = cv2.getTextSize(txt, FONT, scale, thick)
-    cv2.putText(canvas, txt, ((w - tw) // 2, y), FONT, scale, col, thick,
-                cv2.LINE_AA)
-    return th
-def _round_rect(canvas, r: Rect, col, rad=12, edge=None):
-    x, y, x1, y1 = r.x, r.y, r.x1 - 1, r.y1 - 1
-    rad = max(0, min(rad, r.w // 2, r.h // 2))
-    cv2.rectangle(canvas, (x + rad, y), (x1 - rad, y1), col, -1)
-    cv2.rectangle(canvas, (x, y + rad), (x1, y1 - rad), col, -1)
-    for cx, cy in ((x + rad, y + rad), (x1 - rad, y + rad),
-                   (x + rad, y1 - rad), (x1 - rad, y1 - rad)):
-        cv2.circle(canvas, (cx, cy), rad, col, -1, cv2.LINE_AA)
-    if edge is None:
-        return
-    cv2.line(canvas, (x + rad, y), (x1 - rad, y), edge, 1, cv2.LINE_AA)
-    cv2.line(canvas, (x + rad, y1), (x1 - rad, y1), edge, 1, cv2.LINE_AA)
-    cv2.line(canvas, (x, y + rad), (x, y1 - rad), edge, 1, cv2.LINE_AA)
-    cv2.line(canvas, (x1, y + rad), (x1, y1 - rad), edge, 1, cv2.LINE_AA)
-    for cx, cy, a0, a1 in ((x + rad, y + rad, 180, 270),
-                           (x1 - rad, y + rad, 270, 360),
-                           (x + rad, y1 - rad, 90, 180),
-                           (x1 - rad, y1 - rad, 0, 90)):
-        cv2.ellipse(canvas, (cx, cy), (rad, rad), 0, a0, a1, edge, 1,
-                    cv2.LINE_AA)
-PROMPTS = {
-    S.FOCUS: "follow",
-    S.SWITCH: "now",
-    S.DIVIDE: "hold them all at once",
-    S.SETTLE: "let it go",
+import sys
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import kit
+LOOK = kit.Look(top=0xFF15506A, bottom=0xFF071822, accent=0xFFBFE9F0,
+                on_accent=0xFF0B2A33, sheet=0xFF10232C, text=0xFFF1F4F7,
+                dim=0xFFC3CCD6, faint=0xFF9AA8B4)
+PALETTES = {
+    "stream": (0xFF15506A, 0xFF071822, 0xFF5FC3D6),
+    "bowl": (0xFF6A4318, 0xFF1C1007, 0xFFF2B866),
+    "breeze": (0xFF2C5A3F, 0xFF0A1A12, 0xFF9AD8A9),
+    "strings": (0xFF3E3172, 0xFF110D26, 0xFFB6A3F0),
+    "deep": (0xFF5E2150, 0xFF1A0716, 0xFFE07FC0),
 }
-def draw_session(canvas: np.ndarray, sess, scenes: dict,
-                 zones: Zones) -> None:
-    h, w = canvas.shape[:2]
-    canvas[:] = blend(scenes, sess.scene_weights(), w, h)
-    darken(canvas, VEIL)
-    _drift(canvas, sess, w, h)
-    stage = sess.stage
-    t = sess.target
-    if stage in (S.FOCUS, S.SWITCH):
-        label = sounds.LABELS.get(t, t or "")
-        _centre(canvas, PROMPTS[stage], h // 2 - 34, 0.62, DIM)
-        _centre(canvas, label, h // 2 + 26, 1.25, TEXT)
-    elif stage == S.DIVIDE:
-        _centre(canvas, PROMPTS[stage], h // 2 + 8, 0.92, TEXT)
-    elif stage == S.SETTLE:
-        _centre(canvas, PROMPTS[stage], h // 2 + 8, 0.92, DIM)
-    _breath(canvas, sess, w, h)
-    _bar(canvas, sess, w, h)
-    if "panel" in zones:
-        return
-    _buttons(canvas, zones, sess)
-    if sess.paused:
-        _paused(canvas, w, h)
-def _drift(canvas, sess, w, h) -> None:
-    t = sess.elapsed
-    sw = max(24, w // DRIFT_SHRINK)
-    sh = max(24, h // DRIFT_SHRINK)
-    small = np.zeros((sh, sw, 3), np.uint8)
-    for i in range(DRIFT_ORBS):
-        p = t * DRIFT_SPEED + i * (2 * np.pi / DRIFT_ORBS)
-        rx = sw * (0.20 + 0.05 * np.sin(p * 0.37 + i))
-        ry = sh * (0.13 + 0.04 * np.cos(p * 0.29 + i * 1.7))
-        x = int(sw * 0.5 + rx * np.sin(p))
-        y = int(sh * 0.5 + ry * np.sin(p * 0.61 + i * 0.9))
-        rad = int(min(sw, sh) * (0.085 + 0.022 * np.sin(p * 0.53 + i)))
-        cv2.circle(small, (x, y), max(1, rad), ORB, -1, cv2.LINE_AA)
-    cv2.GaussianBlur(small, (0, 0), min(sw, sh) * 0.10, dst=small)
-    glow = cv2.resize(small, (w, h), interpolation=cv2.INTER_LINEAR)
-    cv2.add(canvas, glow, dst=canvas)
-def _breath(canvas, sess, w, h) -> None:
-    if sess.stage not in (S.FOCUS, S.SWITCH, S.DIVIDE, S.SETTLE):
-        return
-    r0 = 16
-    grow = 10 if sess.stage in (S.FOCUS, S.SWITCH) else 6
-    r = int(r0 + grow * (1.0 - abs(sess.step_progress * 2 - 1)))
-    cv2.circle(canvas, (w // 2, h - 108), r, FAINT, 1, cv2.LINE_AA)
-    cv2.circle(canvas, (w // 2, h - 108), 3, DIM, -1, cv2.LINE_AA)
-def _bar(canvas, sess, w, h) -> None:
-    bw = int(w * 0.52)
-    x0 = (w - bw) // 2
-    y = h - 66
-    cv2.line(canvas, (x0, y), (x0 + bw, y), (72, 68, 64), 3, cv2.LINE_AA)
-    p = sess.progress
-    if p > 0:
-        cv2.line(canvas, (x0, y), (x0 + int(bw * p), y), ACCENT, 3,
-                 cv2.LINE_AA)
-    left = int(sess.remaining)
-    txt = f"{left // 60}:{left % 60:02d}"
-    (tw, _), _ = cv2.getTextSize(txt, FONT, 0.42, 1)
-    cv2.putText(canvas, txt, (x0 + bw + 14, y + 5), FONT, 0.42, FAINT, 1,
-                cv2.LINE_AA)
-def _buttons(canvas, zones: Zones, sess) -> None:
-    if "open" not in zones:
-        return
-    r = zones["open"]
-    rad = r.w // 2
-    cv2.circle(canvas, (r.cx, r.cy), rad, (22, 21, 19), -1, cv2.LINE_AA)
-    cv2.circle(canvas, (r.cx, r.cy), rad - 2, CARD, -1, cv2.LINE_AA)
-    cv2.circle(canvas, (r.cx, r.cy), rad - 2, EDGE, 1, cv2.LINE_AA)
-    s = max(8, rad // 3)
-    cv2.rectangle(canvas, (r.cx - s, r.cy - s), (r.cx + s, r.cy + s),
-                  DIM, -1, cv2.LINE_AA)
-def draw_pause(canvas: np.ndarray, zones: Zones, volume: int = 0,
-               mute: bool = False) -> None:
-    darken(canvas, 0.42)
-    if "panel" in zones:
-        _round_rect(canvas, zones["panel"], PANEL, rad=18, edge=EDGE)
-    if "volume" in zones:
-        r = zones["volume"]
-        y = r.cy + 6
-        x0, x1 = r.x + SLIDER_PAD, r.x1 - SLIDER_PAD
-        label = "sound off" if mute else f"sound {volume}"
-        (lw, _), _ = cv2.getTextSize(label, FONT, 0.44, 1)
-        cv2.putText(canvas, label, (r.cx - lw // 2, r.y + 8), FONT, 0.44,
-                    FAINT if mute else DIM, 1, cv2.LINE_AA)
-        cv2.line(canvas, (x0, y), (x1, y), (70, 66, 62), 5, cv2.LINE_AA)
-        kx = slider_knob(r, volume)
-        if kx > x0 and not mute:
-            cv2.line(canvas, (x0, y), (kx, y), ACCENT, 5, cv2.LINE_AA)
-        cv2.circle(canvas, (kx, y), 13, PANEL, -1, cv2.LINE_AA)
-        cv2.circle(canvas, (kx, y), 11, EDGE if mute else ACCENT, -1,
-                   cv2.LINE_AA)
-    for key, label, lead in (("resume", "keep going", True),
-                             ("again", "start over", False),
-                             ("home", "back", False),
-                             ("quit", "close", False)):
-        if key not in zones:
+GLOW_ORBS = 3
+GLOW_SPEED = 0.06
+DIAL_SPAN = np.pi / 2
+PROMPTS = {
+    S.FOCUS: "stay with",
+    S.SWITCH: "now move to",
+    S.DIVIDE: "hold them all at once",
+    S.SETTLE: "let it all go",
+}
+def _bgr(c: int) -> np.ndarray:
+    r, g, b, _ = kit.rgb(c)
+    return np.array((b, g, r), np.float32)
+def mix_palette(weights: dict) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    total = sum(v for v in weights.values() if v > 0)
+    first = PALETTES[sounds.NAMES[0]]
+    if total <= 0:
+        return tuple(_bgr(c) for c in first)
+    acc = [np.zeros(3, np.float32) for _ in range(3)]
+    for k, v in weights.items():
+        p = PALETTES.get(k)
+        if p is None or v <= 0:
             continue
-        r = zones[key]
-        _round_rect(canvas, r, CARD_ON if lead else CARD,
-                    edge=ACCENT if lead else EDGE)
-        _text_mid(canvas, label, r, 0.46, TEXT if lead else DIM)
-def _paused(canvas, w, h) -> None:
-    darken(canvas, 0.30)
-    _centre(canvas, "paused", h // 2 - 110, 0.56, DIM)
-def draw_menu(canvas: np.ndarray, scenes: dict, minutes: int,
-              zones: Zones, sound: str, ready: bool) -> None:
+        for i in range(3):
+            acc[i] += _bgr(p[i]) * (v / total)
+    return acc[0], acc[1], acc[2]
+def backdrop(canvas, pal, t: float, ring: tuple | None = None) -> None:
     h, w = canvas.shape[:2]
-    first = scenes.get(sounds.NAMES[0]) if scenes else None
-    if first is not None:
-        canvas[:] = first
-        darken(canvas, 0.58)
-    else:
-        canvas[:] = BG
-    _centre(canvas, "attend", 96, 1.05, TEXT)
-    _centre(canvas, "move your attention between sounds", 138, 0.48, DIM)
-    _centre(canvas, "eyes open or closed, whichever is easier", 168, 0.44,
-            FAINT)
+    top, bottom, glow = pal
+    sw, sh = max(32, w // 8), max(32, h // 8)
+    ys = np.linspace(0.0, 1.0, sh, dtype=np.float32)[:, None, None]
+    img = np.broadcast_to(top * (1 - ys) + bottom * ys, (sh, sw, 3)).copy()
+    yy, xx = np.mgrid[0:sh, 0:sw].astype(np.float32)
+    big = max(sw, sh)
+    for i in range(GLOW_ORBS):
+        ph = t * GLOW_SPEED + i * (2 * np.pi / GLOW_ORBS)
+        cx = sw * (0.5 + 0.32 * np.sin(ph + i))
+        cy = sh * (0.45 + 0.28 * np.cos(ph * 0.7 + i * 1.3))
+        r = big * (0.38 + 0.06 * np.sin(ph * 1.3 + i))
+        d = np.sqrt((xx - cx) ** 2 + (yy - cy) ** 2) / r
+        a = (0.20 * np.clip(1.0 - d, 0.0, 1.0))[..., None]
+        img = img * (1 - a) + glow * a
+    if ring is not None:
+        r, k = ring
+        d = np.sqrt((xx - sw / 2) ** 2 + (yy - sh / 2) ** 2) / (r * sw / w)
+        a = np.where(d <= 1.0, np.clip((d - 0.6) / 0.4, 0, 1), 0.0)
+        a = (a * (0.10 + 0.10 * k))[..., None]
+        img = img * (1 - a) + glow * a
+    canvas[:] = cv2.resize(img.astype(np.uint8), (w, h),
+                           interpolation=cv2.INTER_LINEAR)
+def dial_angle(minutes: int) -> float:
+    m = S.clamp_minutes(minutes)
+    d = S.DEFAULT_MINUTES
+    if m <= d:
+        return -DIAL_SPAN * (d - m) / max(1, d - S.MIN_MINUTES)
+    return DIAL_SPAN * (m - d) / max(1, S.MAX_MINUTES - d)
+def dial_minutes(angle: float) -> int:
+    a = float(np.clip(angle, -DIAL_SPAN, DIAL_SPAN))
+    d = S.DEFAULT_MINUTES
+    if a <= 0:
+        return S.clamp_minutes(round(d + a / DIAL_SPAN * (d - S.MIN_MINUTES)))
+    return S.clamp_minutes(round(d + a / DIAL_SPAN * (S.MAX_MINUTES - d)))
+def dial_pick(r: Rect, x: int, y: int) -> int | None:
+    px, py = r.cx, r.y1 - 12
+    dx, dy = x - px, y - py
+    if np.hypot(dx, dy) < 8:
+        return None
+    return dial_minutes(float(np.arctan2(dx, -dy)))
+_dial_cache: dict = {}
+def draw_dial(canvas, r: Rect, minutes: int) -> None:
+    key = (r.w, r.h, minutes)
+    masks = _dial_cache.get(key)
+    if masks is None:
+        masks = _dial_masks(r, minutes)
+        if len(_dial_cache) > 32:
+            _dial_cache.clear()
+        _dial_cache[key] = masks
+    for m, col in zip(masks, (LOOK.surface_hi, LOOK.accent, LOOK.faint, LOOK.text)):
+        kit._paint(canvas, r.x, r.y, m, col)
+def _dial_masks(r: Rect, minutes: int) -> tuple:
+    k = 3
+    w, h = r.w * k, r.h * k
+    layer = np.zeros((h, w), np.uint8)
+    hi = np.zeros((h, w), np.uint8)
+    pivot = (w // 2, h - 12 * k)
+    rad = w // 2 - 18 * k
+    cv2.ellipse(layer, pivot, (rad, rad), 0, 180, 360, 255, 10 * k,
+                cv2.LINE_AA)
+    a = dial_angle(minutes)
+    a0 = -90.0
+    a1 = -90.0 + np.degrees(a)
+    cv2.ellipse(hi, pivot, (rad, rad), 0, min(a0, a1), max(a0, a1), 255,
+                10 * k, cv2.LINE_AA)
+    for cap in (a0, a1):
+        t = np.radians(cap + 90.0)
+        cx = int(pivot[0] + np.sin(t) * rad)
+        cy = int(pivot[1] - np.cos(t) * rad)
+        cv2.circle(hi, (cx, cy), 5 * k, 255, -1, cv2.LINE_AA)
+    small = lambda m: cv2.resize(m, (r.w, r.h), interpolation=cv2.INTER_AREA)
+    ticks = np.zeros((h, w), np.uint8)
+    now = np.zeros((h, w), np.uint8)
+    for m in range(S.MIN_MINUTES, S.MAX_MINUTES + 1):
+        t = dial_angle(m)
+        dx, dy = np.sin(t), -np.cos(t)
+        big = m in (S.DEFAULT_MINUTES, S.MIN_MINUTES, S.MAX_MINUTES)
+        p0 = (int(pivot[0] + dx * (rad - 22 * k)), int(pivot[1] + dy * (rad - 22 * k)))
+        p1 = (int(pivot[0] + dx * (rad - (34 if big else 28) * k)),
+              int(pivot[1] + dy * (rad - (34 if big else 28) * k)))
+        cv2.line(now if m == minutes else ticks, p0, p1, 255,
+                 (3 if big else 2) * k, cv2.LINE_AA)
+    dx, dy = np.sin(a), -np.cos(a)
+    tip = (int(pivot[0] + dx * (rad - 4 * k)), int(pivot[1] + dy * (rad - 4 * k)))
+    cv2.line(now, pivot, tip, 255, 4 * k, cv2.LINE_AA)
+    cv2.circle(now, (int(pivot[0] + dx * rad), int(pivot[1] + dy * rad)),
+               13 * k, 255, -1, cv2.LINE_AA)
+    cv2.circle(now, pivot, 9 * k, 255, -1, cv2.LINE_AA)
+    return small(layer), small(hi), small(ticks), small(now)
+def menu_layout(w: int, h: int) -> dict:
+    wide = w > h
+    if wide:
+        half = (w - 96) // 2
+        dw = min(half, 340)
+        dh = dw // 2 + 18
+        lx = 32 + (half - dw) // 2
+        top = (h - (90 + 24 + dh)) // 2
+        rx = 32 + half + 32
+        bw = min(half, 380)
+        bx = rx + (half - bw) // 2
+        return {"wide": True, "title": (32 + half // 2, top),
+                "minutes": Rect(lx, top + 114, dw, dh),
+                "words": (bx + bw // 2, h // 2 - 70),
+                "begin": Rect(bx, h // 2 + 40, bw, 58),
+                "settings": Rect(w - 12 - 48, 12, 48, 48)}
+    dw = min(w - 48, 340)
+    dh = dw // 2 + 18
+    return {"wide": False, "title": (w // 2, 40),
+            "minutes": Rect((w - dw) // 2, h // 2 - dh - 10, dw, dh),
+            "words": (w // 2, h // 2 + 10),
+            "begin": Rect(24, h - 24 - 58, w - 48, 58),
+            "settings": Rect(w - 12 - 48, 12, 48, 48)}
+def draw_menu(canvas: np.ndarray, minutes: int,
+              zones: Zones, sound: str, ready: bool, t: float = 0.0) -> None:
+    h, w = canvas.shape[:2]
+    backdrop(canvas, tuple(_bgr(c) for c in PALETTES[sounds.NAMES[0]]), t)
+    lay = menu_layout(w, h)
+    tx, ty = lay["title"]
+    kit.text(canvas, "attend", tx, ty, 40, LOOK.text, "bold", "mt")
+    kit.text(canvas, "five sounds, one at a time", tx, ty + 56, 16, LOOK.dim,
+             "regular", "mt")
     if "minutes" in zones:
-        r = zones["minutes"]
-        y = r.cy
-        x0, x1 = r.x + SLIDER_PAD, r.x1 - SLIDER_PAD
-        cv2.line(canvas, (x0, y), (x1, y), (72, 68, 64), 5, cv2.LINE_AA)
-        kx = slider_knob(r, minutes, S.MIN_MINUTES, S.MAX_MINUTES)
-        if kx > x0:
-            cv2.line(canvas, (x0, y), (kx, y), ACCENT, 5, cv2.LINE_AA)
-        for m in range(S.MIN_MINUTES, S.MAX_MINUTES + 1):
-            tx = slider_knob(r, m, S.MIN_MINUTES, S.MAX_MINUTES)
-            cv2.circle(canvas, (tx, y + 20), 2, FAINT, -1, cv2.LINE_AA)
-        cv2.circle(canvas, (kx, y), 14, BG, -1, cv2.LINE_AA)
-        cv2.circle(canvas, (kx, y), 12, ACCENT, -1, cv2.LINE_AA)
-        name, detail = S.shape(minutes)
-        big = f"{minutes} minutes"
-        (tw, _), _ = cv2.getTextSize(big, FONT, 0.66, 1)
-        cv2.putText(canvas, big, (r.cx - tw // 2, y - 40), FONT, 0.66,
-                    TEXT, 1, cv2.LINE_AA)
-        (tw2, _), _ = cv2.getTextSize(name, FONT, 0.50, 1)
-        cv2.putText(canvas, name, (r.cx - tw2 // 2, y + 52), FONT, 0.50,
-                    ACCENT, 1, cv2.LINE_AA)
-        (tw3, _), _ = cv2.getTextSize(detail, FONT, 0.40, 1)
-        cv2.putText(canvas, detail, (r.cx - tw3 // 2, y + 78), FONT, 0.40,
-                    FAINT, 1, cv2.LINE_AA)
+        draw_dial(canvas, zones["minutes"], minutes)
+    name, detail = S.shape(minutes)
+    wx, wy = lay["words"]
+    kit.text(canvas, f"{minutes} minutes", wx, wy, 30, LOOK.text, "semi", "mt")
+    kit.text(canvas, name, wx, wy + 46, 18, LOOK.accent, "semi", "mt")
+    kit.text(canvas, detail, wx, wy + 72, 15, LOOK.faint, "regular", "mt")
     if "settings" in zones:
         r = zones["settings"]
-        _round_rect(canvas, r, CARD, edge=EDGE)
-        _text_mid(canvas, "settings", r, 0.42, DIM)
+        kit.round_icon(canvas, r.cx, r.cy, LOOK, "tune")
     if "begin" in zones:
-        r = zones["begin"]
-        _round_rect(canvas, r, CARD_ON if ready else CARD,
-                    edge=ACCENT if ready else EDGE)
-        _text_mid(canvas, "begin" if ready else "getting ready", r,
-                  0.54 if ready else 0.44, TEXT if ready else FAINT)
-    _centre(canvas, "headphones help, but are not required", h - 46, 0.40,
-            FAINT)
+        kit.big_button(canvas, zones["begin"], LOOK, "begin", busy=not ready)
+def draw_session(canvas: np.ndarray, sess, zones: Zones) -> None:
+    h, w = canvas.shape[:2]
+    pal = mix_palette(sess.scene_weights())
+    ph = (sess.elapsed / 9.0) % 1.0
+    k = 0.5 - 0.5 * np.cos(2 * np.pi * ph)
+    backdrop(canvas, pal, sess.elapsed, (min(w, h - 90) * (0.30 + 0.05 * k), k))
+    _breath(canvas, sess, pal, w, h)
+    stage = sess.stage
+    t = sess.target
+    cy = h // 2
+    if stage in (S.FOCUS, S.SWITCH):
+        kit.text(canvas, PROMPTS[stage], w // 2, cy - 34, 19, LOOK.dim,
+                 "regular", "mm")
+        kit.text(canvas, sounds.LABELS.get(t, t or ""), w // 2, cy + 26, 38,
+                 LOOK.text, "regular", "mm")
+    elif stage == S.DIVIDE:
+        kit.text(canvas, PROMPTS[stage], w // 2, cy + 8, 28, LOOK.text,
+                 "regular", "mm")
+    elif stage == S.SETTLE:
+        kit.text(canvas, PROMPTS[stage], w // 2, cy + 8, 28, LOOK.dim,
+                 "regular", "mm")
+    _bar(canvas, sess, w, h)
+    if "open" in zones:
+        r = zones["open"]
+        kit.round_icon(canvas, r.cx, r.cy, LOOK, "pause", r.w)
+def _breath(canvas, sess, pal, w, h) -> None:
+    ph = (sess.elapsed / 9.0) % 1.0
+    k = 0.5 - 0.5 * np.cos(2 * np.pi * ph)
+    r = int(min(w, h - 90) * (0.30 + 0.05 * k))
+    x0, y0 = max(0, w // 2 - r - 3), max(0, h // 2 - r - 3)
+    x1, y1 = min(w, w // 2 + r + 4), min(h, h // 2 + r + 4)
+    roi = canvas[y0:y1, x0:x1]
+    over = roi.copy()
+    glow = tuple(int(v) for v in pal[2])
+    cv2.circle(over, (w // 2 - x0, h // 2 - y0), r, glow, 2, cv2.LINE_AA)
+    a = 0.35 + 0.30 * k
+    cv2.addWeighted(over, a, roi, 1 - a, 0, roi)
+def _bar(canvas, sess, w, h) -> None:
+    bw = int(min(w * 0.52, 420))
+    x0 = (w - bw) // 2
+    y = h - 42
+    kit.rrect(canvas, Rect(x0, y - 1, bw, 3), 1, 0x26FFFFFF)
+    p = sess.progress
+    if p > 0:
+        kit.rrect(canvas, Rect(x0, y - 1, max(3, int(bw * p)), 3), 1,
+                  0xFFE8F1F4)
+    left = int(sess.remaining)
+    kit.text(canvas, f"{left // 60}:{left % 60:02d}", w // 2, y - 22, 14,
+             LOOK.faint, "regular", "mm")
+PAUSE_ACTIONS = [("resume", "keep going", "play", True),
+                 ("again", "start over", "refresh", False),
+                 ("home", "back to the start", "back", False),
+                 ("quit", "close", "close", False)]
+def pause_layout(w: int, h: int) -> dict:
+    keys = [a[0] for a in PAUSE_ACTIONS]
+    width = min(w, 560 if w <= h else 720)
+    x = (w - width) // 2
+    cols = 2 if w > h else 1
+    rows = (len(keys) + cols - 1) // cols
+    top = h - (72 + 64 + rows * 68 + 8)
+    inner = width - 40
+    cw = (inner - 10 * (cols - 1)) // cols
+    z = {"panel": Rect(x, top, width, h - top),
+         "volume": Rect(x + 20, top + 62, inner, 52)}
+    for i, k in enumerate(keys):
+        r, c = divmod(i, cols)
+        z[k] = Rect(x + 20 + c * (cw + 10), top + 136 + r * 68, cw, 58)
+    return z
+def draw_pause(canvas: np.ndarray, zones: Zones, volume: int = 0,
+               mute: bool = False) -> None:
+    h, w = canvas.shape[:2]
+    kit.shade(canvas, 0.45)
+    p = zones["panel"]
+    kit.rrect(canvas, Rect(p.x, p.y, p.w, p.h + 30), 24, LOOK.sheet)
+    kit.rrect(canvas, Rect(w // 2 - 16, p.y + 10, 32, 4), 2, LOOK.faint)
+    kit.text(canvas, "paused", w // 2, p.y + 44, 20, LOOK.text, "semi", "mm")
+    v = zones["volume"]
+    kit.text(canvas, "sound off" if mute else f"sound {volume}", v.x, v.y + 4,
+             14, LOOK.faint if mute else LOOK.dim)
+    kit.slider(canvas, Rect(v.x, v.y + 18, v.w, v.h - 18), LOOK,
+               0 if mute else volume, 0, 100)
+    for key, label, glyph, lead in PAUSE_ACTIONS:
+        r = zones[key]
+        if lead:
+            kit.big_button(canvas, r, LOOK, label)
+        else:
+            kit.rrect(canvas, r, 18, LOOK.surface)
+            kit.icon(canvas, glyph, r.x + 30, r.cy, 22, LOOK.dim)
+            kit.text(canvas, label, r.x + 54, r.cy, 17, LOOK.text, "regular",
+                     "lm")
 def slider_value(rect: Rect, x: int, lo: int = 0, hi: int = 100) -> int:
-    inner = max(1, rect.w - 2 * SLIDER_PAD)
-    f = (float(x) - (rect.x + SLIDER_PAD)) / inner
-    return int(round(lo + (hi - lo) * float(np.clip(f, 0.0, 1.0))))
-def slider_knob(rect: Rect, value: int, lo: int = 0, hi: int = 100) -> int:
-    inner = max(1, rect.w - 2 * SLIDER_PAD)
-    f = (float(value) - lo) / max(1, hi - lo)
-    return int(rect.x + SLIDER_PAD + inner * float(np.clip(f, 0.0, 1.0)))
+    return kit.slider_pick(rect, x, lo, hi)
+def settings_layout(w: int, h: int) -> dict:
+    cw = min(w - 48, 460)
+    ch = 26 + 40 + 24 + 60 + 24 + 58 + 22
+    x, y = (w - cw) // 2, (h - ch) // 2
+    return {"panel": Rect(x, y, cw, ch),
+            "volume": Rect(x + 22, y + 90, cw - 44, 60),
+            "close": Rect(x + 22, y + ch - 22 - 58, cw - 44, 58)}
 def draw_settings(canvas: np.ndarray, zones: Zones, volume: int,
                   muted: bool) -> None:
     h, w = canvas.shape[:2]
-    darken(canvas, 0.55)
-    if "panel" in zones:
-        _round_rect(canvas, zones["panel"], PANEL, rad=18, edge=EDGE)
-    _centre(canvas, "settings", int(h * 0.30), 0.68, TEXT)
-    if "volume" in zones:
-        r = zones["volume"]
-        y = r.cy
-        x0 = r.x + SLIDER_PAD
-        x1 = r.x1 - SLIDER_PAD
-        cv2.line(canvas, (x0, y), (x1, y), (74, 70, 66), 5, cv2.LINE_AA)
-        kx = slider_knob(r, volume)
-        if kx > x0:
-            cv2.line(canvas, (x0, y), (kx, y),
-                     FAINT if muted else ACCENT, 5, cv2.LINE_AA)
-        cv2.circle(canvas, (kx, y), 13, BG, -1, cv2.LINE_AA)
-        cv2.circle(canvas, (kx, y), 11,
-                   FAINT if muted else ACCENT, -1, cv2.LINE_AA)
-        cv2.putText(canvas, "volume", (x0, y - 30), FONT, 0.44, DIM, 1,
-                    cv2.LINE_AA)
-        txt = "off" if muted else str(volume)
-        (tw, _), _ = cv2.getTextSize(txt, FONT, 0.46, 1)
-        cv2.putText(canvas, txt, (x1 - tw, y - 30), FONT, 0.46,
-                    DIM if muted else TEXT, 1, cv2.LINE_AA)
-    if "close" in zones:
-        r = zones["close"]
-        _round_rect(canvas, r, CARD_ON, edge=ACCENT)
-        _text_mid(canvas, "done", r, 0.5, TEXT)
-def draw_over(canvas: np.ndarray, scenes: dict, zones: Zones,
+    kit.shade(canvas, 0.55)
+    p = zones["panel"]
+    kit.card(canvas, p, LOOK)
+    kit.text(canvas, "settings", p.cx, p.y + 46, 26, LOOK.text, "bold", "mm")
+    v = zones["volume"]
+    kit.text(canvas, "volume", v.x, v.y, 15, LOOK.dim)
+    kit.text(canvas, "off" if muted else str(volume), v.x1, v.y, 15,
+             LOOK.dim if muted else LOOK.text, "semi", "rt")
+    kit.slider(canvas, Rect(v.x, v.y + 22, v.w, v.h - 22), LOOK,
+               0 if muted else volume, 0, 100)
+    kit.big_button(canvas, zones["close"], LOOK, "done")
+def over_layout(w: int, h: int) -> dict:
+    cw = min(w - 48, 460)
+    ch = 28 + 34 + 30 + 24 + 58 + 10 + 58 + 20
+    x, y = (w - cw) // 2, (h - ch) // 2
+    return {"card": Rect(x, y, cw, ch),
+            "again": Rect(x + 24, y + 28 + 34 + 30 + 24, cw - 48, 58),
+            "stop": Rect(x + 24, y + 28 + 34 + 30 + 24 + 68, cw - 48, 58)}
+def draw_over(canvas: np.ndarray, zones: Zones,
               alpha: float) -> None:
     h, w = canvas.shape[:2]
-    darken(canvas, 0.30 * alpha)
-    c = int(150 * alpha) + 80
-    _centre(canvas, "done", h // 2 - 40, 0.9, (c, c, c))
-    _centre(canvas, "nothing to score, nothing to keep", h // 2 - 4, 0.42,
-            FAINT)
-    if alpha > 0.5:
-        for key, label in (("again", "again"), ("stop", "close")):
-            if key not in zones:
-                continue
-            r = zones[key]
-            _round_rect(canvas, r, CARD, edge=EDGE)
-            _text_mid(canvas, label, r, 0.48, TEXT)
+    kit.shade(canvas, 0.45 * alpha)
+    if alpha < 0.35:
+        return
+    c = over_layout(w, h)["card"]
+    kit.card(canvas, c, LOOK)
+    kit.text(canvas, "that is the end of it", c.cx, c.y + 28 + 16, 26,
+             LOOK.text, "bold", "mm")
+    kit.text(canvas, "nothing was scored, nothing was kept", c.cx,
+             c.y + 28 + 34 + 12, 15, LOOK.faint, "regular", "mm")
+    if "again" in zones:
+        kit.big_button(canvas, zones["again"], LOOK, "again")
+    if "stop" in zones:
+        kit.big_button(canvas, zones["stop"], LOOK, "back to the start",
+                       primary=False)

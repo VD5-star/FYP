@@ -9,21 +9,11 @@ import numpy as np
 HERE = Path(__file__).parent
 OUT = HERE / "testdata"
 
-W, H = 720, 1280  # portrait, as a propped-up phone would be
+W, H = 720, 1280
 
 
 def draw_person(canvas: np.ndarray, knee_bend: float = 0.0,
                 arm_raise: float = 0.0) -> dict:
-    """Render a simple human figure and return its true joint positions.
-
-    Deliberately crude but anatomically proportioned: MediaPipe was trained on
-    photographs, so a rendered figure is out-of-distribution for it. That is
-    acceptable and even useful - it stresses the detector rather than flattering
-    it, and the question being asked is about *stability*, not accuracy.
-
-    knee_bend  0 = standing, 1 = deep squat
-    arm_raise  0 = arms down, 1 = arms horizontal
-    """
     cx = W // 2
     ground = int(H * 0.92)
 
@@ -102,12 +92,6 @@ def draw_person(canvas: np.ndarray, knee_bend: float = 0.0,
 
 
 def background(seed: int = 0) -> np.ndarray:
-    """A plain but non-uniform background.
-
-    A flat colour would be unrealistically easy: real rooms have gradients and
-    texture, and a detector's stability depends partly on having consistent
-    context to lock onto.
-    """
     rng = np.random.default_rng(seed)
     canvas = np.zeros((H, W, 3), np.uint8)
     for y in range(H):
@@ -121,13 +105,6 @@ def background(seed: int = 0) -> np.ndarray:
 
 def add_sensor_noise(frame: np.ndarray, rng: np.random.Generator,
                      sigma: float = 3.5) -> np.ndarray:
-    """Add Gaussian noise at a level typical of a webcam in room light.
-
-    Without this the clip would be unrealistically clean and would understate
-    the noise floor. 3.5 grey levels is a reasonable figure for a consumer
-    sensor at moderate ISO; it is a modelling choice, not a measurement, and is
-    recorded as such.
-    """
     noise = rng.normal(0, sigma, frame.shape)
     return np.clip(frame.astype(np.float32) + noise, 0, 255).astype(np.uint8)
 

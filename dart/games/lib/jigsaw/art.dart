@@ -8,7 +8,7 @@ const int artWidth = 1200;
 const int artHeight = 800;
 const int fbmWork = 460;
 const double minTileStd = 7.0;
-const int artMax = 760;
+const int artMax = 1200;
 
 double smoothEdge(double a, double b, double x) {
   final double d = b - a;
@@ -59,8 +59,14 @@ Float32List noisePlane(int w, int h, int seed, int cx, int cy) {
   return out;
 }
 
-Float32List fbm(int w, int h, int seed,
-    {int octaves = 5, double cx = 4.0, double stretch = 1.0}) {
+Float32List fbm(
+  int w,
+  int h,
+  int seed, {
+  int octaves = 5,
+  double cx = 4.0,
+  double stretch = 1.0,
+}) {
   final double top = cx * math.pow(2, octaves - 1);
   final int need = math.min(w, math.max(64, (top * 3.0).toInt()));
   final int ww = w > fbmWork ? math.min(w, math.max(fbmWork, need)) : w;
@@ -126,10 +132,13 @@ void grain(Frame f, int seed, double amount) {
   }
 }
 
-void detail(Frame f, int seed,
-    {double amount = 17.0,
-    double cx = 9.0,
-    List<double> tint = const <double>[1.0, 1.0, 1.0]}) {
+void detail(
+  Frame f,
+  int seed, {
+  double amount = 17.0,
+  double cx = 9.0,
+  List<double> tint = const <double>[1.0, 1.0, 1.0],
+}) {
   final Float32List d = fbm(f.w, f.h, seed, octaves: 6, cx: cx);
   for (int i = 0, p = 0; i < d.length; i++, p += 3) {
     final double v = d[i] - 0.5;
@@ -139,22 +148,24 @@ void detail(Frame f, int seed,
   }
 }
 
-void specks(Frame f, int seed, int count, double lo, double hi,
-    List<double> tint,
-    {int rmin = 1, int rmax = 3}) {
+void specks(
+  Frame f,
+  int seed,
+  int count,
+  double lo,
+  double hi,
+  List<double> tint, {
+  int rmin = 1,
+  int rmax = 3,
+}) {
   final Rng rng = Rng(seed * 2654435761 + 19);
-  final int n =
-      (count * (f.w * f.h) / (artWidth * artHeight)).toInt() + 20;
+  final int n = (count * (f.w * f.h) / (artWidth * artHeight)).toInt() + 20;
   for (int i = 0; i < n; i++) {
     final int x = (rng.nextDouble() * f.w).toInt();
     final int y = (rng.nextDouble() * f.h).toInt();
     final double m = lo + rng.nextDouble() * (hi - lo);
     final int r = rmin + (rng.nextDouble() * (rmax - rmin + 1)).toInt();
-    final List<double> col = <double>[
-      tint[0] * m,
-      tint[1] * m,
-      tint[2] * m,
-    ];
+    final List<double> col = <double>[tint[0] * m, tint[1] * m, tint[2] * m];
     if (r <= 1) {
       f.addAt(x, y, col[0], col[1], col[2]);
     } else {
@@ -221,15 +232,20 @@ Frame dusk(int w, int h) {
     final double st = layers[i][1];
     final double thr = layers[i][2];
     final double op = layers[i][3];
-    final Float32List cloud =
-        fbm(w, h, 21 + i * 37, octaves: 5, cx: cs, stretch: st);
+    final Float32List cloud = fbm(
+      w,
+      h,
+      21 + i * 37,
+      octaves: 5,
+      cx: cs,
+      stretch: st,
+    );
     for (int y = 0; y < h; y++) {
       final double yy = h <= 1 ? 0.0 : y / (h - 1);
       final double fade = smoothEdge(0.70, 0.30, yy);
       final int row = y * w;
       for (int x = 0; x < w; x++) {
-        final double band =
-            smoothEdge(thr, thr + 0.24, cloud[row + x]) * fade;
+        final double band = smoothEdge(thr, thr + 0.24, cloud[row + x]) * fade;
         final double a = band * op;
         if (a <= 0) continue;
         final double l = lit[row + x];
@@ -244,8 +260,7 @@ Frame dusk(int w, int h) {
     }
   }
 
-  final Float32List streak =
-      fbm(w, h, 900, octaves: 5, cx: 40.0, stretch: 9.0);
+  final Float32List streak = fbm(w, h, 900, octaves: 5, cx: 40.0, stretch: 9.0);
   final Float32List fine = fbm(w, h, 910, octaves: 6, cx: 12.0);
   for (int y = 0; y < h; y++) {
     final double yy = h <= 1 ? 0.0 : y / (h - 1);
@@ -262,9 +277,24 @@ Frame dusk(int w, int h) {
   }
 
   final List<List<Object>> ridges = <List<Object>>[
-    <Object>[0.615, fbm1(w, 5, 4, 3.0), 0.050, <double>[96, 92, 124]],
-    <Object>[0.685, fbm1(w, 9, 4, 5.0), 0.070, <double>[62, 58, 88]],
-    <Object>[0.790, fbm1(w, 13, 5, 7.0), 0.095, <double>[32, 30, 50]],
+    <Object>[
+      0.615,
+      fbm1(w, 5, 4, 3.0),
+      0.050,
+      <double>[96, 92, 124],
+    ],
+    <Object>[
+      0.685,
+      fbm1(w, 9, 4, 5.0),
+      0.070,
+      <double>[62, 58, 88],
+    ],
+    <Object>[
+      0.790,
+      fbm1(w, 13, 5, 7.0),
+      0.095,
+      <double>[32, 30, 50],
+    ],
   ];
   final Float32List rock = fbm(w, h, 44, octaves: 6, cx: 14.0);
   for (final List<Object> rg in ridges) {
@@ -290,8 +320,7 @@ Frame dusk(int w, int h) {
     }
   }
 
-  detail(f, 88,
-      amount: 15.0, cx: 10.0, tint: <double>[1.0, 0.92, 0.86]);
+  detail(f, 88, amount: 15.0, cx: 10.0, tint: <double>[1.0, 0.92, 0.86]);
   specks(f, 66, 150, 0.30, 0.95, <double>[150, 130, 160], rmax: 2);
   grain(f, 77, 11.0);
   return f;
@@ -316,8 +345,7 @@ Frame water(int w, int h) {
       final double phase =
           (xx * 30.0 + sinY + (warp[i] - 0.5) * 5.0 + yy * 6.0) * math.pi;
       final double ripple = math.sin(phase) * 0.5 + 0.5;
-      final double crest =
-          smoothEdge(0.62, 0.99, ripple) * (0.35 + yy * 0.65);
+      final double crest = smoothEdge(0.62, 0.99, ripple) * (0.35 + yy * 0.65);
       r += crest * 120;
       g += crest * 150;
       b += crest * 130;
@@ -355,8 +383,7 @@ Frame leaves(int w, int h) {
     final int cy = ((-0.05 + rng.nextDouble() * 1.10) * h).toInt();
     final double ln = (0.045 + rng.nextDouble() * 0.070) * w;
     final double ax = math.max(3.0, ln);
-    final double ay =
-        math.max(2.0, ln * (0.34 + rng.nextDouble() * 0.18));
+    final double ay = math.max(2.0, ln * (0.34 + rng.nextDouble() * 0.18));
     final double ang = rng.nextDouble() * 180.0;
     final double lift = rng.nextDouble();
     final double jit = -14 + rng.nextDouble() * 28;
@@ -374,8 +401,14 @@ Frame leaves(int w, int h) {
       col[1] * 0.78,
       col[2] * 0.78,
     ];
-    lineF(f, (cx - dx).toInt(), (cy - dy).toInt(), (cx + dx).toInt(),
-        (cy + dy).toInt(), vein);
+    lineF(
+      f,
+      (cx - dx).toInt(),
+      (cy - dy).toInt(),
+      (cx + dx).toInt(),
+      (cy + dy).toInt(),
+      vein,
+    );
   }
 
   for (int y = 0; y < h; y++) {
@@ -396,8 +429,7 @@ Frame leaves(int w, int h) {
 
 Frame sand(int w, int h) {
   final Frame f = Frame(w, h);
-  final Float32List dune =
-      fbm(w, h, 61, octaves: 4, cx: 3.0, stretch: 2.2);
+  final Float32List dune = fbm(w, h, 61, octaves: 4, cx: 3.0, stretch: 2.2);
   final Float32List slope = gradientY(dune, w, h);
   final Float32List grit = fbm(w, h, 84, octaves: 6, cx: 30.0);
   for (int y = 0; y < h; y++) {
@@ -419,8 +451,8 @@ Frame sand(int w, int h) {
       b += sl * 0.62;
       final double rip =
           math.sin((xx * 46.0 + dune[i] * 9.0 + yy * 3.0) * math.pi) *
-              depth *
-              13.0;
+          depth *
+          13.0;
       r += rip;
       g += rip * 0.88;
       b += rip * 0.70;
@@ -443,8 +475,11 @@ Frame sand(int w, int h) {
     final int cy = (rng.nextDouble() * h).toInt();
     final int r = ((0.004 + rng.nextDouble() * 0.012) * w).toInt();
     final double tone = -46 + rng.nextDouble() * 80;
-    fillCircleF(f, cx, cy, math.max(1, r).toDouble(),
-        <double>[tone, tone * 0.9, tone * 0.74]);
+    fillCircleF(f, cx, cy, math.max(1, r).toDouble(), <double>[
+      tone,
+      tone * 0.9,
+      tone * 0.74,
+    ]);
     fillEllipseF(
       f,
       cx,
@@ -498,8 +533,7 @@ Frame stones(int w, int h) {
     final double r = s[2];
     final double ang = rng.nextDouble() * 180.0;
     final double ax = math.max(3.0, r);
-    final double ay =
-        math.max(3.0, r * (0.68 + rng.nextDouble() * 0.26));
+    final double ay = math.max(3.0, r * (0.68 + rng.nextDouble() * 0.26));
     final double tone = 58 + rng.nextDouble() * 110;
     final List<double> tint = <double>[
       tone,
@@ -507,9 +541,11 @@ Frame stones(int w, int h) {
       tone * (0.90 + rng.nextDouble() * 0.12),
     ];
     fillEllipseF(f, cx.toInt(), cy.toInt(), ax, ay, ang, tint);
-    fillEllipseF(f, cx.toInt(), cy.toInt(), ax, ay, ang,
-        <double>[tint[0] * 0.55, tint[1] * 0.55, tint[2] * 0.55],
-        thickness: 2);
+    fillEllipseF(f, cx.toInt(), cy.toInt(), ax, ay, ang, <double>[
+      tint[0] * 0.55,
+      tint[1] * 0.55,
+      tint[2] * 0.55,
+    ], thickness: 2);
     fillEllipseF(
       f,
       (cx - ax * 0.30).toInt(),
@@ -570,11 +606,16 @@ Frame petals(int w, int h) {
       );
     }
     final double cr = math.max(2, (r * 0.24).toInt()).toDouble();
-    fillCircleF(f, cx.toInt(), cy.toInt(), cr,
-        const <double>[250.0, 206.0, 96.0]);
-    fillCircleF(f, cx.toInt(), cy.toInt(), cr,
-        const <double>[214.0, 162.0, 64.0],
-        thickness: 1);
+    fillCircleF(f, cx.toInt(), cy.toInt(), cr, const <double>[
+      250.0,
+      206.0,
+      96.0,
+    ]);
+    fillCircleF(f, cx.toInt(), cy.toInt(), cr, const <double>[
+      214.0,
+      162.0,
+      64.0,
+    ], thickness: 1);
   }
 
   final Rng rng2 = Rng(68 * 2654435761 + 23);
@@ -586,8 +627,14 @@ Frame petals(int w, int h) {
     final double a = rng2.nextDouble() * 2 * math.pi;
     final double k = 0.7 + rng2.nextDouble() * 0.6;
     final List<double> col = <double>[58 * k, 92 * k, 52 * k];
-    lineF(f, cx, cy, (cx + math.cos(a) * ln).toInt(),
-        (cy + math.sin(a) * ln).toInt(), col);
+    lineF(
+      f,
+      cx,
+      cy,
+      (cx + math.cos(a) * ln).toInt(),
+      (cy + math.sin(a) * ln).toInt(),
+      col,
+    );
     fillEllipseF(
       f,
       cx,
@@ -615,8 +662,7 @@ Frame aurora(int w, int h) {
   }
 
   final Rng rng = Rng(101 * 2654435761 + 29);
-  final int nStars =
-      (320 * (w * h) / (artWidth * artHeight)).toInt() + 80;
+  final int nStars = (320 * (w * h) / (artWidth * artHeight)).toInt() + 80;
   for (int i = 0; i < nStars; i++) {
     final int sx = (rng.nextDouble() * w).toInt();
     final int sy = (math.pow(rng.nextDouble(), 1.7) * h).toInt();
@@ -625,9 +671,24 @@ Frame aurora(int w, int h) {
   }
 
   const List<List<Object>> bands = <List<Object>>[
-    <Object>[0.30, 0.30, 0.16, <double>[60, 224, 150]],
-    <Object>[0.54, 0.24, 0.12, <double>[110, 236, 180]],
-    <Object>[0.74, 0.34, 0.20, <double>[96, 150, 232]],
+    <Object>[
+      0.30,
+      0.30,
+      0.16,
+      <double>[60, 224, 150],
+    ],
+    <Object>[
+      0.54,
+      0.24,
+      0.12,
+      <double>[110, 236, 180],
+    ],
+    <Object>[
+      0.74,
+      0.34,
+      0.20,
+      <double>[96, 150, 232],
+    ],
   ];
   for (int i = 0; i < bands.length; i++) {
     final double bcx = bands[i][0] as double;
@@ -635,8 +696,14 @@ Frame aurora(int w, int h) {
     final double wid = bands[i][2] as double;
     final List<double> col = bands[i][3] as List<double>;
     final Float32List drift = fbm1(h, 200 + i * 17, 4, 3.0);
-    final Float32List streak =
-        fbm(w, h, 300 + i * 23, octaves: 4, cx: 26.0, stretch: 6.0);
+    final Float32List streak = fbm(
+      w,
+      h,
+      300 + i * 23,
+      octaves: 4,
+      cx: 26.0,
+      stretch: 6.0,
+    );
     for (int y = 0; y < h; y++) {
       final double yy = h <= 1 ? 0.0 : y / (h - 1);
       final double centre = bcx + (drift[y] - 0.5) * amp;
@@ -646,8 +713,7 @@ Frame aurora(int w, int h) {
         final double xs = w <= 1 ? 0.0 : x / (w - 1);
         final double t = (xs - centre) / wid;
         final double band = math.exp(-(t * t) * 2.6);
-        final double k =
-            band * fade * (0.55 + 0.45 * streak[row + x]);
+        final double k = band * fade * (0.55 + 0.45 * streak[row + x]);
         f.addAt(x, y, k * col[0], k * col[1], k * col[2]);
       }
     }
@@ -657,8 +723,7 @@ Frame aurora(int w, int h) {
 
   final Float32List dust = fbm(w, h, 117, octaves: 6, cx: 16.0);
   final Float32List cloud = fbm(w, h, 121, octaves: 5, cx: 7.0);
-  final Float32List band2 =
-      fbm(w, h, 123, octaves: 5, cx: 30.0, stretch: 8.0);
+  final Float32List band2 = fbm(w, h, 123, octaves: 5, cx: 30.0, stretch: 8.0);
   final Float32List grains = fbm(w, h, 127, octaves: 6, cx: 34.0);
   for (int y = 0; y < h; y++) {
     final double yy = h <= 1 ? 0.0 : y / (h - 1);
@@ -744,8 +809,11 @@ Frame mosaic(int w, int h) {
         palette[k][2] * j,
       ];
       fillRectF(f, x0, y0, x1, y1, col);
-      strokeRectF(f, x0, y0, x1, y1,
-          <double>[col[0] * 0.74, col[1] * 0.74, col[2] * 0.74]);
+      strokeRectF(f, x0, y0, x1, y1, <double>[
+        col[0] * 0.74,
+        col[1] * 0.74,
+        col[2] * 0.74,
+      ]);
       if (rng.nextDouble() < 0.30) {
         fillCircleF(
           f,
@@ -798,8 +866,13 @@ Float32List _luma(Frame f) {
   return g;
 }
 
-void ensureTexture(Frame f, int seed,
-    {double target = minTileStd, int grid = 12, int rounds = 6}) {
+void ensureTexture(
+  Frame f,
+  int seed, {
+  double target = minTileStd,
+  int grid = 12,
+  int rounds = 6,
+}) {
   final int w = f.w;
   final int h = f.h;
   final double scale = math.min(1.0, 420.0 / math.max(w, h));
@@ -828,10 +901,16 @@ void ensureTexture(Frame f, int seed,
       if (n > peak) peak = n;
     }
     if (peak <= 0.01) break;
-    final Float32List full =
-        (sw != w || sh != h) ? resizePlane(need, sw, sh, w, h) : need;
-    final Float32List d =
-        fbm(w, h, seed + k * 211, octaves: 6, cx: 16.0 + k * 9.0);
+    final Float32List full = (sw != w || sh != h)
+        ? resizePlane(need, sw, sh, w, h)
+        : need;
+    final Float32List d = fbm(
+      w,
+      h,
+      seed + k * 211,
+      octaves: 6,
+      cx: 16.0 + k * 9.0,
+    );
     final double amount = 34.0 + k * 10.0;
     for (int i = 0, p = 0; i < full.length; i++, p += 3) {
       final double v = (d[i] - 0.5) * full[i] * amount;
@@ -864,9 +943,8 @@ double tileStd(Raster r, int x0, int y0, int tw, int th) {
   for (int y = y0; y < y0 + th; y++) {
     for (int x = x0; x < x0 + tw; x++) {
       final int i = (y * r.w + x) * 4;
-      final double g = 0.299 * r.rgba[i] +
-          0.587 * r.rgba[i + 1] +
-          0.114 * r.rgba[i + 2];
+      final double g =
+          0.299 * r.rgba[i] + 0.587 * r.rgba[i + 1] + 0.114 * r.rgba[i + 2];
       sum += g;
       sq += g * g;
       n++;

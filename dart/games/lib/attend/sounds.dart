@@ -33,8 +33,7 @@ const Map<String, double> soundPans = <String, double>{
   'deep': 0.00,
 };
 
-int frameCount(double seconds, int sr) =>
-    pow2Floor((seconds * sr).round());
+int frameCount(double seconds, int sr) => pow2Floor((seconds * sr).round());
 
 double _bin(double freq, int n, int sr) {
   final double step = sr / n;
@@ -82,21 +81,27 @@ Float64List _lowpass(Float64List x, double cut, double order, int sr) {
   final Spectrum sp = rfft(x);
   final Float64List f = rfftFreq(n, 1.0 / sr);
   for (int i = 0; i < sp.length; i++) {
-    final double g =
-        1.0 / (1.0 + math.pow(math.max(f[i], 1e-6) / cut, order));
+    final double g = 1.0 / (1.0 + math.pow(math.max(f[i], 1e-6) / cut, order));
     sp.re[i] *= g;
     sp.im[i] *= g;
   }
   return irfft(sp, n);
 }
 
-Float64List _pad(int n, double freq, List<List<double>> partials,
-    double detune, double rate, int seed, int sr) {
+Float64List _pad(
+  int n,
+  double freq,
+  List<List<double>> partials,
+  double detune,
+  double rate,
+  int seed,
+  int sr,
+) {
   final Rng rng = Rng(seed);
   final Float64List out = Float64List(n);
   final List<Float64List> sways = <Float64List>[
     for (int k = 0; k < 3; k++)
-      _smoothEnv(n, rate * (1.0 + k * 0.31), 0.10, seed + k * 17, sr)
+      _smoothEnv(n, rate * (1.0 + k * 0.31), 0.10, seed + k * 17, sr),
   ];
   for (final List<double> p in partials) {
     final double mult = p[0];
@@ -129,8 +134,14 @@ Float64List _pad(int n, double freq, List<List<double>> partials,
 double _cycles(double period, double seconds) =>
     math.max(1.0, (seconds / math.max(0.01, period)).roundToDouble());
 
-Float64List phrase(int n, double period, double depth, double floor,
-    double skew, double seconds) {
+Float64List phrase(
+  int n,
+  double period,
+  double depth,
+  double floor,
+  double skew,
+  double seconds,
+) {
   final double c = _cycles(period, seconds);
   final Float64List out = Float64List(n);
   for (int i = 0; i < n; i++) {
@@ -164,8 +175,7 @@ double loudness(Float64List x, int sr) {
   for (final double v in p) {
     if (v > mx) mx = v;
   }
-  final List<double> loud =
-      p.where((double v) => v > mx * 0.01).toList();
+  final List<double> loud = p.where((double v) => v > mx * 0.01).toList();
   final List<double> use = loud.isEmpty ? p : loud;
   double acc = 0;
   for (final double v in use) {
@@ -218,18 +228,19 @@ Float64List _norm(Float64List x, int sr) {
 Float64List stream({double seconds = loopSeconds, int sr = sampleRate}) {
   final int n = frameCount(seconds, sr);
   final Float64List x = _pad(
-      n,
-      587.33,
-      const <List<double>>[
-        <double>[1.0, 1.0],
-        <double>[2.0, 0.30],
-        <double>[3.0, 0.13],
-        <double>[4.0, 0.05],
-      ],
-      0.0016,
-      0.052,
-      101,
-      sr);
+    n,
+    587.33,
+    const <List<double>>[
+      <double>[1.0, 1.0],
+      <double>[2.0, 0.30],
+      <double>[3.0, 0.13],
+      <double>[4.0, 0.05],
+    ],
+    0.0016,
+    0.052,
+    101,
+    sr,
+  );
   final Float64List ph = phrase(n, 5.3, 0.55, 0.30, 1.0, seconds);
   for (int i = 0; i < n; i++) {
     x[i] *= ph[i];
@@ -266,7 +277,8 @@ Float64List bowl({double seconds = loopSeconds, int sr = sampleRate}) {
       for (int t = 0; t < dn; t++) {
         final double tt = t / sr;
         final double w = 2 * math.pi * 1.7 * tt;
-        body[t] += math.sin(2 * math.pi * f * tt + wobble * 0.06 * w) *
+        body[t] +=
+            math.sin(2 * math.pi * f * tt + wobble * 0.06 * w) *
             amp *
             math.exp(-tt * dec);
       }
@@ -300,17 +312,18 @@ Float64List bowl({double seconds = loopSeconds, int sr = sampleRate}) {
 Float64List breeze({double seconds = loopSeconds, int sr = sampleRate}) {
   final int n = frameCount(seconds, sr);
   final Float64List x = _pad(
-      n,
-      783.99,
-      const <List<double>>[
-        <double>[1.0, 1.0],
-        <double>[2.0, 0.03],
-        <double>[3.0, 0.006],
-      ],
-      0.0026,
-      0.041,
-      121,
-      sr);
+    n,
+    783.99,
+    const <List<double>>[
+      <double>[1.0, 1.0],
+      <double>[2.0, 0.03],
+      <double>[3.0, 0.006],
+    ],
+    0.0026,
+    0.041,
+    121,
+    sr,
+  );
   final Float64List ph = phrase(n, 8.0, 0.70, 0.22, 1.7, seconds);
   for (int i = 0; i < n; i++) {
     x[i] *= ph[i];
@@ -321,19 +334,20 @@ Float64List breeze({double seconds = loopSeconds, int sr = sampleRate}) {
 Float64List strings({double seconds = loopSeconds, int sr = sampleRate}) {
   final int n = frameCount(seconds, sr);
   final Float64List x = _pad(
-      n,
-      220.0,
-      const <List<double>>[
-        <double>[1.0, 1.0],
-        <double>[2.0, 0.30],
-        <double>[3.0, 0.14],
-        <double>[4.0, 0.06],
-        <double>[6.0, 0.02],
-      ],
-      0.0015,
-      0.036,
-      131,
-      sr);
+    n,
+    220.0,
+    const <List<double>>[
+      <double>[1.0, 1.0],
+      <double>[2.0, 0.30],
+      <double>[3.0, 0.14],
+      <double>[4.0, 0.06],
+      <double>[6.0, 0.02],
+    ],
+    0.0015,
+    0.036,
+    131,
+    sr,
+  );
   final Float64List ph = phrase(n, 16.0, 0.42, 0.45, 2.4, seconds);
   for (int i = 0; i < n; i++) {
     x[i] *= ph[i];
@@ -344,18 +358,19 @@ Float64List strings({double seconds = loopSeconds, int sr = sampleRate}) {
 Float64List deep({double seconds = loopSeconds, int sr = sampleRate}) {
   final int n = frameCount(seconds, sr);
   final Float64List x = _pad(
-      n,
-      65.41,
-      const <List<double>>[
-        <double>[1.0, 1.0],
-        <double>[2.0, 0.26],
-        <double>[3.0, 0.09],
-        <double>[4.0, 0.03],
-      ],
-      0.0011,
-      0.028,
-      141,
-      sr);
+    n,
+    65.41,
+    const <List<double>>[
+      <double>[1.0, 1.0],
+      <double>[2.0, 0.26],
+      <double>[3.0, 0.09],
+      <double>[4.0, 0.03],
+    ],
+    0.0011,
+    0.028,
+    141,
+    sr,
+  );
   final Float64List ph = phrase(n, 10.7, 0.30, 0.60, 1.0, seconds);
   for (int i = 0; i < n; i++) {
     x[i] *= ph[i];
@@ -363,8 +378,11 @@ Float64List deep({double seconds = loopSeconds, int sr = sampleRate}) {
   return _norm(_lowpass(x, 520.0, 2.4, sr), sr);
 }
 
-Float64List renderSound(String name,
-    {double seconds = loopSeconds, int sr = sampleRate}) {
+Float64List renderSound(
+  String name, {
+  double seconds = loopSeconds,
+  int sr = sampleRate,
+}) {
   switch (name) {
     case 'stream':
       return stream(seconds: seconds, sr: sr);
@@ -380,11 +398,13 @@ Float64List renderSound(String name,
   throw ArgumentError('unknown sound $name');
 }
 
-Map<String, Float64List> renderAllSounds(
-    {double seconds = loopSeconds, int sr = sampleRate}) {
+Map<String, Float64List> renderAllSounds({
+  double seconds = loopSeconds,
+  int sr = sampleRate,
+}) {
   return <String, Float64List>{
     for (final String n in soundNames)
-      n: renderSound(n, seconds: seconds, sr: sr)
+      n: renderSound(n, seconds: seconds, sr: sr),
   };
 }
 

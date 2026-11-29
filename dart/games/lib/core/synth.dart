@@ -7,7 +7,6 @@ const int volMin = 0;
 const int volMax = 100;
 const int volDefault = 55;
 
-
 double volumeCurve(int v) {
   if (v <= volMin) return 0.0;
   final double f = v.clamp(volMin, volMax) / volMax;
@@ -29,7 +28,6 @@ class Rng {
 
   double nextDouble() => nextInt() / 0x100000000;
 
-  
   double normal() {
     final double u1 = math.max(1e-9, nextDouble());
     final double u2 = nextDouble();
@@ -70,9 +68,12 @@ void normalise(Float32List x) {
   }
 }
 
-
-Float32List shapedEnvelope(int n, double decay,
-    {double attackMs = 9.0, double tailFrac = 0.35}) {
+Float32List shapedEnvelope(
+  int n,
+  double decay, {
+  double attackMs = 9.0,
+  double tailFrac = 0.35,
+}) {
   final Float32List env = Float32List(n);
   int a = math.max(4, (sampleRate * attackMs / 1000.0).round());
   a = math.min(a, n ~/ 3);
@@ -109,9 +110,8 @@ Float32List clickTone({
     final double mult = p[0], amp = p[1], rate = p[2];
     for (int i = 0; i < n; i++) {
       final double t = i / sampleRate;
-      body[i] += math.sin(2 * math.pi * freq * mult * t) *
-          amp *
-          math.exp(-t * rate);
+      body[i] +=
+          math.sin(2 * math.pi * freq * mult * t) * amp * math.exp(-t * rate);
     }
   }
 
@@ -121,7 +121,10 @@ Float32List clickTone({
     for (int i = 0; i < n; i++) {
       thud[i] = rng.normal();
     }
-    final int k = math.max(4, (sampleRate / math.max(60.0, freq * 1.4)).round());
+    final int k = math.max(
+      4,
+      (sampleRate / math.max(60.0, freq * 1.4)).round(),
+    );
     thud = smoothBox(smoothBox(thud, k), k);
     for (int i = 0; i < n; i++) {
       final double t = i / sampleRate;
@@ -139,7 +142,6 @@ Float32List clickTone({
   return body;
 }
 
-
 Float32List toStereo(Float32List mono, {double pan = 0.0, double gain = 1.0}) {
   final double p = pan.clamp(-1.0, 1.0);
   final double l = gain * math.sqrt(0.5 * (1.0 - p));
@@ -151,7 +153,6 @@ Float32List toStereo(Float32List mono, {double pan = 0.0, double gain = 1.0}) {
   }
   return out;
 }
-
 
 Uint8List wavFromFloat(Float32List samples, {int channels = 2}) {
   final int frames = samples.length ~/ channels;

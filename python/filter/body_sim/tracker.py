@@ -29,7 +29,6 @@ GIVE_UP_AFTER_SECONDS = None
 
 @dataclass
 class SearchRegion:
-    """A box to look for the subject in, and how to map results back."""
 
     x0: int
     y0: int
@@ -43,7 +42,6 @@ class SearchRegion:
 
     def to_frame(self, points: np.ndarray, crop_w: int,
                  crop_h: int) -> np.ndarray:
-        """Map landmarks detected inside the crop back to frame pixels."""
         out = points.copy().astype(np.float64)
         out[:, 0] = self.x0 + out[:, 0] / self.scale
         out[:, 1] = self.y0 + out[:, 1] / self.scale
@@ -51,12 +49,6 @@ class SearchRegion:
 
 
 class SubjectLocator:
-    """Remembers where the subject was, and where they are heading.
-
-    Deliberately tiny: two positions and two timestamps. A heavier motion model
-    would be guessing at detail this cannot support - the point is only to aim
-    the search region, not to produce a measurement.
-    """
 
     def __init__(self) -> None:
         self._centre: np.ndarray | None = None
@@ -72,7 +64,6 @@ class SubjectLocator:
 
     def seen(self, points: np.ndarray, visibility: np.ndarray,
              timestamp: float) -> None:
-        """Record a frame in which the subject was found."""
         good = points[visibility >= 0.5]
         if len(good) < 4:
             return
@@ -96,14 +87,6 @@ class SubjectLocator:
         self._interval = SEARCH_INTERVAL_SECONDS
 
     def should_search(self, timestamp: float) -> bool:
-        """Whether it is worth looking for the subject on this frame.
-
-        Searching costs 12.5 ms when it finds nothing, so doing it on every
-        frame of an empty room would halve the frame rate for no purpose. The
-        first second of absence is searched eagerly - that is when a brief
-        occlusion or a fast movement is recoverable - then it drops to a poll,
-        then stops.
-        """
         if not self.has_subject or self._time is None:
             return False
         missing = timestamp - self._time
@@ -116,18 +99,6 @@ class SubjectLocator:
         return timestamp - self._last_search >= self._interval
 
     def searched(self, timestamp: float) -> None:
-        """Record a failed search, and back off.
-
-        Exponential, because the longer someone has been gone the less likely
-        they are to reappear in the next quarter second - and every look costs a
-        full inference.
-
-        The back-off only starts *after* the eager window. Doubling during it
-        was measured to break recovery entirely: by the time the subject
-        returned, the interval had already reached its maximum, so nothing
-        looked for them. That is the same stranding the whole module exists to
-        prevent, reintroduced by its own cost control.
-        """
         self._last_search = timestamp
         if self._time is None or timestamp - self._time <= EAGER_SEARCH_SECONDS:
             self._interval = SEARCH_INTERVAL_SECONDS
@@ -143,19 +114,10 @@ class SubjectLocator:
         self._interval = SEARCH_INTERVAL_SECONDS
 
     def attempts(self) -> int:
-        """How many distinct searches are available."""
         return len(SEARCH_ATTEMPTS)
 
     def region(self, attempt: int, frame_w: int, frame_h: int,
                timestamp: float) -> SearchRegion | None:
-        """Where to look, on this attempt. None ends the search.
-
-        Attempts vary two things: how wide a region to cover, and how big the
-        subject is assumed to be. Size is varied because the subject being
-        invisible to the full-frame detector usually means they are *smaller*
-        than when last seen, and a region sized for their old size gives an
-        upscale of 1.0 - which is no search at all.
-        """
         if not self.has_subject or attempt >= len(SEARCH_ATTEMPTS):
             return None
 
@@ -189,7 +151,6 @@ class SubjectLocator:
 
 def crop_for_search(image: np.ndarray,
                     region: SearchRegion) -> np.ndarray | None:
-    """Cut and upscale the search region, ready for detection."""
     if not region.valid:
         return None
     crop = image[region.y0:region.y1, region.x0:region.x1]

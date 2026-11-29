@@ -17,8 +17,8 @@ const double attackMs = 9.0;
 
 class ReachAudio {
   ReachAudio({AudioEngine? engine, int seed = 0})
-      : engine = engine ?? AudioEngine(),
-        _rng = math.Random(seed);
+    : engine = engine ?? AudioEngine(),
+      _rng = math.Random(seed);
 
   final AudioEngine engine;
   final math.Random _rng;
@@ -29,14 +29,26 @@ class ReachAudio {
     await engine.init();
     for (int i = 0; i < tones.length; i++) {
       final Float32List mono = clickTone(
-          freq: tones[i], ms: hitMs, seed: i, attackMs: attackMs);
+        freq: tones[i],
+        ms: hitMs,
+        seed: i,
+        attackMs: attackMs,
+      );
       await engine.load('hit$i', toStereo(mono, gain: hitGain));
     }
     final Float32List reward = clickTone(
-        freq: bonusTone, ms: hitMs * 1.6, seed: 71, attackMs: attackMs);
+      freq: bonusTone,
+      ms: hitMs * 1.6,
+      seed: 71,
+      attackMs: attackMs,
+    );
     await engine.load('bonus', toStereo(reward, gain: bonusGain));
     final Float32List soft = clickTone(
-        freq: endTone, ms: hitMs * 3.4, seed: 91, attackMs: attackMs);
+      freq: endTone,
+      ms: hitMs * 3.4,
+      seed: 91,
+      attackMs: attackMs,
+    );
     await engine.load('end', toStereo(soft, gain: endGain));
     loaded = true;
   }

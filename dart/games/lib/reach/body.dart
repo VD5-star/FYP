@@ -32,10 +32,8 @@ const double smoothMinCutoff = 1.2;
 const double smoothBetaPixels = 0.02;
 
 class BodyTracker {
-  BodyTracker({
-    double believe = bodyBelieveThreshold,
-    this.smoothing = true,
-  }) : occlusion = OcclusionTracker(believeThreshold: believe);
+  BodyTracker({double believe = bodyBelieveThreshold, this.smoothing = true})
+    : occlusion = OcclusionTracker(believeThreshold: believe);
 
   final SkeletonCalibrator skeleton = SkeletonCalibrator();
   final OcclusionTracker occlusion;
@@ -62,8 +60,12 @@ class BodyTracker {
     if (!scale.usable) return null;
 
     final Points iso = pixelsToIso(frame.points, scale);
-    BodyFrame shaped =
-        frameFromIso(iso, frame.visibility, scale, frame.timestamp);
+    BodyFrame shaped = frameFromIso(
+      iso,
+      frame.visibility,
+      scale,
+      frame.timestamp,
+    );
 
     final BodyModel model = skeleton.update(shaped);
     shaped = applyBodyModel(shaped, model);
@@ -83,8 +85,10 @@ class BodyTracker {
     final Points isoOut = isoFromFrame(held, scale, landmarkCount);
     final double torsoUnits = isoTorso(isoOut);
 
-    final List<double> confidence =
-        confidenceFromFrame(report.applyTo(held), landmarkCount);
+    final List<double> confidence = confidenceFromFrame(
+      report.applyTo(held),
+      landmarkCount,
+    );
     final List<bool> cut = List<bool>.filled(landmarkCount, false);
     final List<bool> guessed = List<bool>.filled(landmarkCount, false);
     for (final LandmarkType type in LandmarkType.values) {

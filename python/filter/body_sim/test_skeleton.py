@@ -25,7 +25,6 @@ def check(condition: bool, message: str) -> None:
 
 
 def calibrated(frames: int = 60, **pose_kwargs):
-    """A calibrator fed a steady pose, plus that pose."""
     pts, vis = make_pose(**pose_kwargs)
     cal = sk.SkeletonCalibrator()
     for _ in range(frames):
@@ -39,14 +38,12 @@ def test_model_becomes_ready() -> None:
 
 
 def test_model_is_not_ready_immediately() -> None:
-    """Enforcing a model built from two frames would enforce noise."""
     cal, pts, vis = calibrated(frames=3)
     check(not cal.model.ready,
           'the model claimed to be ready after only three frames')
 
 
 def test_lengths_are_relative_to_torso() -> None:
-    """A pixel length is only right at the distance it was measured at."""
     near, _, _ = calibrated(scale=1.0)
     far, _, _ = calibrated(scale=0.5)
     for bone in near.model.lengths:
@@ -59,7 +56,6 @@ def test_lengths_are_relative_to_torso() -> None:
 
 
 def test_symmetry_is_enforced() -> None:
-    """Left and right errors are independent, so averaging is free accuracy."""
     cal, _, _ = calibrated()
     for left, right in sk.MIRRORED:
         if left in cal.model.lengths and right in cal.model.lengths:
@@ -69,7 +65,6 @@ def test_symmetry_is_enforced() -> None:
 
 
 def test_calibration_ignores_unreliable_landmarks() -> None:
-    """A guessed landmark must not become part of the body model."""
     pts, vis = make_pose()
     blind = vis.copy()
     blind[IDX['leftWrist']] = 0.1
@@ -81,7 +76,6 @@ def test_calibration_ignores_unreliable_landmarks() -> None:
 
 
 def test_calibration_refuses_without_a_torso() -> None:
-    """No torso means no scale, so nothing measured can be normalised."""
     pts, vis = make_pose()
     blind = vis.copy()
     blind[IDX['leftHip']] = 0.1
@@ -92,10 +86,6 @@ def test_calibration_refuses_without_a_torso() -> None:
           'bones were calibrated from a frame with no reliable torso')
 
 def test_applying_the_model_changes_no_angle() -> None:
-    """The whole justification, as a test.
-
-    Zero, not 'small'. The constraint preserves directions exactly.
-    """
     cal, _, vis = calibrated()
     worst = 0.0
     for bend in (0.0, 0.3, 0.6, 0.9):
@@ -115,14 +105,6 @@ def test_applying_the_model_changes_no_angle() -> None:
 
 
 def test_bone_lengths_become_constant() -> None:
-    """The point of the exercise: a forearm stops changing length.
-
-    Measured against the *torso of the same frame*, because that is the scale
-    every bone is rebuilt from. Bone length is fixed as a multiple of torso
-    length, so any residual here would mean the constraint is not being
-    applied - whereas residual measured in pixels would just be the torso
-    itself moving, which is a separate and documented matter.
-    """
     cal, _, vis = calibrated()
     lengths: dict[str, list[float]] = {}
     rng = np.random.default_rng(7)
@@ -131,7 +113,7 @@ def test_bone_lengths_become_constant() -> None:
                            arm_raise=float(rng.uniform(0, 1)))
         pts = pts + rng.normal(0, 2.0, pts.shape)
         fixed = sk.apply_model(pts, cal.model)
-        torso = sk.torso_length(pts)  # the scale apply_model itself used
+        torso = sk.torso_length(pts)
         for child, parent in sk.TREE:
             if parent is None or child not in cal.model.lengths:
                 continue
@@ -146,14 +128,6 @@ def test_bone_lengths_become_constant() -> None:
 
 
 def test_residual_variation_is_the_torso_not_the_bones() -> None:
-    """Where the remaining variation lives, stated as a test.
-
-    After the constraint, bone length measured in *pixels* still varies - but
-    only because the torso it is a multiple of varies. Measured on real
-    footage, the two are equal to two decimal places. This pins that
-    relationship, so a future change that reintroduces independent bone noise
-    is caught.
-    """
     cal, _, _ = calibrated()
     rng = np.random.default_rng(11)
     torsos: list[float] = []
@@ -183,7 +157,6 @@ def test_apply_is_a_no_op_without_a_model() -> None:
 
 
 def test_hands_and_feet_follow_their_limb() -> None:
-    """Otherwise a corrected wrist leaves its hand behind."""
     cal, _, _ = calibrated()
     pts, _ = make_pose(arm_raise=0.7)
     moved = pts.copy()
@@ -219,11 +192,6 @@ def test_a_steady_pose_is_never_inferred() -> None:
 
 
 def test_a_confident_wrong_wrist_is_caught() -> None:
-    """The measured defect: 149 px out of place at 0.97 confidence.
-
-    The model's own visibility cannot be relied on, so the bone-length test
-    must catch this without any help from it.
-    """
     tracker, cal, pts, vis, t = steady_tracker()
     broken = pts.copy()
     broken[IDX['leftWrist']] += np.array([150.0, 0.0])
@@ -250,7 +218,6 @@ def test_confidence_decays_while_held() -> None:
 
 
 def test_a_long_occlusion_is_abandoned() -> None:
-    """A limb hidden for seconds could be anywhere."""
     tracker, cal, pts, vis, t = steady_tracker()
     broken = pts.copy()
     broken[IDX['leftWrist']] += np.array([150.0, 0.0])
@@ -265,7 +232,6 @@ def test_a_long_occlusion_is_abandoned() -> None:
 
 
 def test_recovery_when_the_limb_reappears() -> None:
-    """Holding must not become permanent."""
     tracker, cal, pts, vis, t = steady_tracker()
     broken = pts.copy()
     broken[IDX['leftWrist']] += np.array([150.0, 0.0])
@@ -276,18 +242,12 @@ def test_recovery_when_the_limb_reappears() -> None:
 
 
 def test_a_stream_gap_clears_held_state() -> None:
-    """Judging motion across a gap uses a velocity nobody moved at."""
     tracker, cal, pts, vis, t = steady_tracker()
     report = tracker.update(pts, vis, cal.model, t + 5.0, FRAME_W, FRAME_H)
     check(not report.inferred.any(),
           'state survived a five-second gap in the stream')
 
 def hand_pose(extended: dict[str, bool]) -> np.ndarray:
-    """21 hand landmarks with the named fingers extended or folded.
-
-    Built radially from the wrist so the test does not depend on an upright
-    hand - which is the same property `finger_extended` relies on.
-    """
     pts = np.zeros((21, 2), dtype=np.float64)
     pts[0] = (0.0, 0.0)
     for i, (name, (tip, middle, base)) in enumerate(
@@ -319,7 +279,6 @@ def test_reads_a_closed_hand() -> None:
 
 
 def test_the_stop_gesture() -> None:
-    """Fingers 1 and 5 up, 2, 3 and 4 down."""
     states = hands_mod.read_fingers(
         hand_pose({'pinky': True, 'thumb': True}))
     check(hands_mod.finger_numbers(states) == [1, 5],
@@ -328,7 +287,6 @@ def test_the_stop_gesture() -> None:
 
 
 def test_similar_gestures_are_not_the_stop_gesture() -> None:
-    """A command that fires on the wrong shape is worse than no command."""
     for extended, label in (
         ({'pinky': True}, 'little finger alone'),
         ({'thumb': True}, 'thumb alone'),
@@ -343,7 +301,6 @@ def test_similar_gestures_are_not_the_stop_gesture() -> None:
 
 
 def test_finger_reading_is_rotation_invariant() -> None:
-    """A hand is rarely upright, and a y-coordinate test would fail here."""
     pts = hand_pose({'pinky': True, 'thumb': True})
     for degrees in (0, 45, 90, 180, 270):
         r = math.radians(degrees)
@@ -356,7 +313,6 @@ def test_finger_reading_is_rotation_invariant() -> None:
               f'{degrees} degrees')
 
 def test_gesture_requires_the_full_hold() -> None:
-    """A single frame must not close the program mid-exercise."""
     gesture = hands_mod.HeldGesture(seconds=1.5)
     state = gesture.update(True, 0.0)
     check(not state.fired, 'the gesture fired on its first frame')
@@ -390,11 +346,10 @@ def test_releasing_the_gesture_resets_it() -> None:
 
 
 def test_a_dropped_sample_does_not_reset_the_hold() -> None:
-    """The reader samples every few frames and will miss one."""
     gesture = hands_mod.HeldGesture(seconds=1.5, grace_seconds=0.4)
     gesture.update(True, 0.0)
     gesture.update(True, 0.4)
-    gesture.update(False, 0.5)      # one missed sample
+    gesture.update(False, 0.5)
     gesture.update(True, 0.6)
     state = gesture.update(True, 1.55)
     check(state.fired,
@@ -402,7 +357,6 @@ def test_a_dropped_sample_does_not_reset_the_hold() -> None:
 
 
 def test_progress_is_reported_for_the_countdown() -> None:
-    """The ring is what lets the user abandon the command deliberately."""
     gesture = hands_mod.HeldGesture(seconds=1.0)
     gesture.update(True, 0.0)
     state = gesture.update(True, 0.5)
@@ -415,7 +369,7 @@ def main() -> int:
     for test in tests:
         try:
             test()
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             _failures.append(f'{test.__name__} raised {exc!r}')
 
     print(f'\n  {_passes} checks passed, {len(_failures)} failed')

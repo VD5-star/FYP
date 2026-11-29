@@ -4,26 +4,75 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 
 import '../core/paint.dart';
-import '../core/zones.dart';
+import '../core/ui.dart';
 import 'logic.dart';
 import 'session.dart';
 import 'sounds.dart';
 
 const Skin attendSkin = Skin(
-  bg: Color(0xFF171614),
-  text: Color(0xFFD8DEE2),
-  dim: Color(0xFF9CA3A8),
-  faint: Color(0xFF676C70),
-  card: Color(0xFF32363A),
-  cardOn: Color(0xFF646056),
-  edge: Color(0xFF5E635E),
-  accent: Color(0xFFD8D4C6),
-  panel: Color(0xFF26292C),
+  bg: Color(0xFF0B0F14),
+  text: Color(0xFFF1F4F7),
+  dim: Color(0xFFC3CCD6),
+  faint: Color(0xFF8A96A3),
+  card: Color(0x26FFFFFF),
+  cardOn: Color(0x40FFFFFF),
+  edge: Color(0x40FFFFFF),
+  accent: Color(0xFFE8F1F4),
+  panel: Color(0xF01A2129),
 );
 
-const double veil = 0.34;
-const int driftOrbs = 3;
-const double driftSpeed = 0.10;
+const Look attendLook = Look(
+  top: Color(0xFF15506A),
+  bottom: Color(0xFF071822),
+  accent: Color(0xFFBFE9F0),
+  onAccent: Color(0xFF0B2A33),
+  text: Color(0xFFF1F4F7),
+  dim: Color(0xFFC3CCD6),
+  faint: Color(0xFF9AA8B4),
+  sheet: Color(0xFF10232C),
+);
+
+const int glowOrbs = 3;
+const double glowSpeed = 0.06;
+
+class Palette {
+  const Palette(this.top, this.bottom, this.glow);
+
+  final Color top;
+  final Color bottom;
+  final Color glow;
+}
+
+const Map<String, Palette> palettes = <String, Palette>{
+  'stream': Palette(Color(0xFF15506A), Color(0xFF071822), Color(0xFF5FC3D6)),
+  'bowl': Palette(Color(0xFF6A4318), Color(0xFF1C1007), Color(0xFFF2B866)),
+  'breeze': Palette(Color(0xFF2C5A3F), Color(0xFF0A1A12), Color(0xFF9AD8A9)),
+  'strings': Palette(Color(0xFF3E3172), Color(0xFF110D26), Color(0xFFB6A3F0)),
+  'deep': Palette(Color(0xFF5E2150), Color(0xFF1A0716), Color(0xFFE07FC0)),
+};
+
+Palette mixPalette(Map<String, double> weights) {
+  double total = 0;
+  for (final double v in weights.values) {
+    total += v;
+  }
+  if (total <= 0) return palettes[soundNames.first]!;
+  final List<double> acc = List<double>.filled(9, 0.0);
+  weights.forEach((String k, double v) {
+    final Palette? p = palettes[k];
+    if (p == null || v <= 0) return;
+    final double w = v / total;
+    int i = 0;
+    for (final Color c in <Color>[p.top, p.bottom, p.glow]) {
+      acc[i++] += c.r * w;
+      acc[i++] += c.g * w;
+      acc[i++] += c.b * w;
+    }
+  });
+  Color at(int i) =>
+      Color.from(alpha: 1, red: acc[i], green: acc[i + 1], blue: acc[i + 2]);
+  return Palette(at(0), at(3), at(6));
+}
 
 const Map<String, String> stagePrompts = <String, String>{
   stageFocus: 'stay with',
@@ -33,138 +82,136 @@ const Map<String, String> stagePrompts = <String, String>{
 };
 
 class AttendPainter extends CustomPainter {
-  AttendPainter({
-    required this.logic,
-    required this.now,
-    required this.scenes,
-    required this.repaint,
-  }) : super(repaint: repaint);
+  AttendPainter({required this.logic, required this.now, required this.repaint})
+    : super(repaint: repaint);
 
   final AttendLogic logic;
   final double now;
-  final Map<String, ui.Image> scenes;
   final Listenable repaint;
 
   @override
   void paint(Canvas canvas, Size size) {
-    canvas.drawRect(Offset.zero & size, Paint()..color = attendSkin.bg);
-    if (logic.page == pageMenu) {
-      _menu(canvas, size);
-      return;
-    }
-    if (logic.page == pageSettings) {
-      _menu(canvas, size);
-      _settings(canvas, size);
-      return;
-    }
     final Session? s = logic.sess;
-    if (s == null) {
-      _menu(canvas, size);
+    if (logic.page == pageMenu || s == null) {
+      _backdrop(canvas, size, palettes[soundNames.first]!, now);
       return;
     }
     _session(canvas, size, s);
     if (logic.page == pageOver) {
-      final double a =
-          math.min(1.0, (now - logic.overAt) / overFade);
-      _over(canvas, size, a);
-      return;
+      final double a = math.min(1.0, (now - logic.overAt) / overFade);
+      dimScreen(canvas, size, 0.45 * a);
     }
-    if (logic.inStopMenu) {
-      drawPausePanel(canvas, size, logic.zones, logic.pauseButtons(),
-          logic.volume, logic.muted, attendSkin);
-      return;
-    }
-    final Zone? open = logic.zones['open'];
-    if (open != null) drawStopButton(canvas, open, attendSkin);
   }
 
-  void _backdrop(Canvas canvas, Size size, Map<String, double> weights) {
-    double total = 0;
-    for (final double v in weights.values) {
-      total += v;
-    }
-    if (total <= 0 || scenes.isEmpty) return;
-    final Rect dst = Offset.zero & size;
-    for (final MapEntry<String, double> e in weights.entries) {
-      if (e.value <= 0.001) continue;
-      final ui.Image? img = scenes[e.key];
-      if (img == null) continue;
-      final Paint p = Paint()
-        ..color = Colors.white.withValues(alpha: e.value / total)
-        ..filterQuality = FilterQuality.low;
-      canvas.drawImageRect(
-        img,
-        Rect.fromLTWH(0, 0, img.width.toDouble(), img.height.toDouble()),
-        dst,
-        p,
+  void _backdrop(Canvas canvas, Size size, Palette p, double t) {
+    final Rect all = Offset.zero & size;
+    canvas.drawRect(
+      all,
+      Paint()
+        ..shader = ui.Gradient.linear(
+          Offset.zero,
+          Offset(0, size.height),
+          <Color>[p.top, p.bottom],
+        ),
+    );
+    final double big = math.max(size.width, size.height);
+    for (int i = 0; i < glowOrbs; i++) {
+      final double ph = t * glowSpeed + i * (2 * math.pi / glowOrbs);
+      final Offset c = Offset(
+        size.width * (0.5 + 0.32 * math.sin(ph + i)),
+        size.height * (0.45 + 0.28 * math.cos(ph * 0.7 + i * 1.3)),
       );
-    }
-  }
-
-  void _drift(Canvas canvas, Size size, double t) {
-    for (int i = 0; i < driftOrbs; i++) {
-      final double p = t * driftSpeed + i * (2 * math.pi / driftOrbs);
-      final double rx = size.width * (0.20 + 0.05 * math.sin(p * 0.37 + i));
-      final double ry =
-          size.height * (0.13 + 0.04 * math.cos(p * 0.29 + i * 1.7));
-      final double x = size.width * 0.5 + rx * math.sin(p);
-      final double y =
-          size.height * 0.5 + ry * math.sin(p * 0.61 + i * 0.9);
-      final double rad = math.min(size.width, size.height) *
-          (0.085 + 0.022 * math.sin(p * 0.53 + i));
-      canvas.drawCircle(
-        Offset(x, y),
-        rad * 2.2,
+      final double r = big * (0.38 + 0.06 * math.sin(ph * 1.3 + i));
+      canvas.drawRect(
+        all,
         Paint()
-          ..color = const Color(0xFF0D0C0A).withValues(alpha: 0.5)
-          ..maskFilter =
-              MaskFilter.blur(BlurStyle.normal, math.max(8.0, rad * 0.8))
-          ..blendMode = BlendMode.plus,
+          ..shader = ui.Gradient.radial(c, r, <Color>[
+            p.glow.withValues(alpha: 0.20),
+            p.glow.withValues(alpha: 0.0),
+          ]),
       );
     }
   }
 
   void _session(Canvas canvas, Size size, Session s) {
-    _backdrop(canvas, size, s.sceneWeights());
-    dimScreen(canvas, size, veil);
-    _drift(canvas, size, s.position);
+    final Palette pal = mixPalette(s.sceneWeights());
+    _backdrop(canvas, size, pal, s.position);
+    _breath(canvas, size, s, pal);
 
     final String stage = s.stage;
     final String? t = s.target;
     final double cy = size.height / 2;
     if (stage == stageFocus || stage == stageSwitch) {
-      textCentre(canvas, stagePrompts[stage] ?? '', size.width / 2,
-          cy - 34, 19, attendSkin.dim);
-      textCentre(canvas, soundLabels[t] ?? t ?? '', size.width / 2,
-          cy + 26, 38, attendSkin.text);
+      textCentre(
+        canvas,
+        stagePrompts[stage] ?? '',
+        size.width / 2,
+        cy - 34,
+        19,
+        attendSkin.dim,
+      );
+      textCentre(
+        canvas,
+        soundLabels[t] ?? t ?? '',
+        size.width / 2,
+        cy + 26,
+        38,
+        attendSkin.text,
+      );
     } else if (stage == stageDivide) {
-      textCentre(canvas, stagePrompts[stage] ?? '', size.width / 2, cy + 8,
-          28, attendSkin.text);
+      textCentre(
+        canvas,
+        stagePrompts[stage] ?? '',
+        size.width / 2,
+        cy + 8,
+        28,
+        attendSkin.text,
+      );
     } else if (stage == stageSettle) {
-      textCentre(canvas, stagePrompts[stage] ?? '', size.width / 2, cy + 8,
-          28, attendSkin.dim);
+      textCentre(
+        canvas,
+        stagePrompts[stage] ?? '',
+        size.width / 2,
+        cy + 8,
+        28,
+        attendSkin.dim,
+      );
     }
 
-    _breath(canvas, size, s);
     _bar(canvas, size, s);
   }
 
-  void _breath(Canvas canvas, Size size, Session s) {
+  void _breath(Canvas canvas, Size size, Session s, Palette p) {
     final double ph = (s.position / 9.0) % 1.0;
     final double k = 0.5 - 0.5 * math.cos(2 * math.pi * ph);
-    final double r = math.min(size.width, size.height) * (0.030 + 0.010 * k);
+    final double r = math.min(size.width, size.height - 90) * (0.30 + 0.05 * k);
+    final Offset c = Offset(size.width / 2, size.height / 2);
     canvas.drawCircle(
-      Offset(size.width / 2, size.height * 0.80),
+      c,
       r,
       Paint()
-        ..color = attendSkin.faint.withValues(alpha: 0.30 + 0.25 * k)
+        ..shader = ui.Gradient.radial(
+          c,
+          r,
+          <Color>[
+            p.glow.withValues(alpha: 0.0),
+            p.glow.withValues(alpha: 0.10 + 0.10 * k),
+          ],
+          <double>[0.6, 1.0],
+        ),
+    );
+    canvas.drawCircle(
+      c,
+      r,
+      Paint()
+        ..color = p.glow.withValues(alpha: 0.35 + 0.30 * k)
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 2,
+        ..strokeWidth = 1.5,
     );
   }
 
   void _bar(Canvas canvas, Size size, Session s) {
-    final double w = size.width * 0.52;
+    final double w = math.min(size.width * 0.52, 420.0);
     final double x0 = (size.width - w) / 2;
     final double y = size.height - 42;
     canvas.drawLine(
@@ -181,111 +228,14 @@ class AttendPainter extends CustomPainter {
         ..color = attendSkin.accent
         ..strokeWidth = 3,
     );
-    textCentre(canvas, clockText(s.remaining), size.width / 2, y - 22, 14,
-        attendSkin.faint);
-  }
-
-  void _menu(Canvas canvas, Size size) {
-    final ui.Image? first = scenes[soundNames.first];
-    if (first != null) {
-      canvas.drawImageRect(
-        first,
-        Rect.fromLTWH(0, 0, first.width.toDouble(), first.height.toDouble()),
-        Offset.zero & size,
-        Paint()..filterQuality = FilterQuality.low,
-      );
-      dimScreen(canvas, size, 0.58);
-    }
-    textCentre(canvas, 'attend', size.width / 2, size.height * 0.22, 40,
-        attendSkin.text);
-    textCentre(canvas, 'five sounds, one at a time', size.width / 2,
-        size.height * 0.22 + 38, 16, attendSkin.faint);
-
-    final Zone? mins = logic.zones['minutes'];
-    if (mins != null) {
-      final double y = mins.cy;
-      final double x0 = mins.x + sliderPad;
-      final double x1 = mins.x1 - sliderPad;
-      canvas.drawLine(
-        Offset(x0, y),
-        Offset(x1, y),
-        Paint()
-          ..color = attendSkin.card
-          ..strokeWidth = 5
-          ..strokeCap = StrokeCap.round,
-      );
-      final double kx = sliderKnob(mins, logic.minutes,
-          lo: minMinutes, hi: maxMinutes);
-      canvas.drawLine(
-        Offset(x0, y),
-        Offset(kx, y),
-        Paint()
-          ..color = attendSkin.accent
-          ..strokeWidth = 5
-          ..strokeCap = StrokeCap.round,
-      );
-      canvas.drawCircle(Offset(kx, y), 13, Paint()..color = attendSkin.bg);
-      canvas.drawCircle(
-          Offset(kx, y), 11, Paint()..color = attendSkin.accent);
-      textCentre(canvas, '${logic.minutes} minutes', mins.cx, y - 42, 24,
-          attendSkin.text);
-      final ShapeBand sh = logic.shape;
-      textCentre(canvas, sh.name, mins.cx, y + 44, 17, attendSkin.accent);
-      textCentre(canvas, sh.detail, mins.cx, y + 70, 14, attendSkin.faint);
-    }
-
-    final Zone? begin = logic.zones['begin'];
-    if (begin != null) {
-      final bool on = logic.ready;
-      roundRect(canvas, begin, on ? attendSkin.cardOn : attendSkin.card,
-          edge: on ? attendSkin.accent : attendSkin.edge);
-      textMid(canvas, on ? 'begin' : 'getting ready', begin, 19,
-          on ? attendSkin.text : attendSkin.faint);
-    }
-    final Zone? st = logic.zones['settings'];
-    if (st != null && logic.page != pageSettings) {
-      roundRect(canvas, st, attendSkin.card, edge: attendSkin.edge);
-      textMid(canvas, 'sound', st, 15, attendSkin.dim);
-    }
-  }
-
-  void _settings(Canvas canvas, Size size) {
-    dimScreen(canvas, size, 0.45);
-    final Zone? panel = logic.zones['panel'];
-    if (panel != null) {
-      roundRect(canvas, panel, attendSkin.panel,
-          radius: 18, edge: attendSkin.edge);
-      textCentre(canvas, 'sound', panel.cx, panel.y + 44, 24,
-          attendSkin.text);
-    }
-    final Zone? vol = logic.zones['volume'];
-    if (vol != null) {
-      drawVolumeSlider(
-          canvas, vol, logic.volume, logic.muted, attendSkin);
-    }
-    final Zone? close = logic.zones['close'];
-    if (close != null) {
-      roundRect(canvas, close, attendSkin.cardOn, edge: attendSkin.accent);
-      textMid(canvas, 'done', close, 18, attendSkin.text);
-    }
-  }
-
-  void _over(Canvas canvas, Size size, double a) {
-    dimScreen(canvas, size, 0.55 * a);
-    textCentre(canvas, 'that is the end of it', size.width / 2,
-        size.height * 0.38, 30, attendSkin.text.withValues(alpha: a));
-    textCentre(canvas, 'nothing was scored, nothing was kept',
-        size.width / 2, size.height * 0.38 + 34, 15,
-        attendSkin.faint.withValues(alpha: a));
-    for (final String k in <String>['again', 'stop']) {
-      final Zone? r = logic.zones[k];
-      if (r == null) continue;
-      final bool lead = k == 'again';
-      roundRect(canvas, r, lead ? attendSkin.cardOn : attendSkin.card,
-          edge: lead ? attendSkin.accent : attendSkin.edge);
-      textMid(canvas, lead ? 'again' : 'back', r, 17,
-          lead ? attendSkin.text : attendSkin.dim);
-    }
+    textCentre(
+      canvas,
+      clockText(s.remaining),
+      size.width / 2,
+      y - 22,
+      14,
+      attendSkin.faint,
+    );
   }
 
   @override

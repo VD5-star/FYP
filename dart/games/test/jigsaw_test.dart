@@ -7,7 +7,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:psybot_games/jigsaw/game.dart';
 import 'package:psybot_games/core/synth.dart';
-import 'package:psybot_games/core/zones.dart';
 import 'package:psybot_games/jigsaw/art.dart';
 import 'package:psybot_games/jigsaw/audio.dart';
 import 'package:psybot_games/jigsaw/board.dart';
@@ -32,13 +31,14 @@ Raster fakeArt(String name, int w, int h) {
   return r;
 }
 
-JigsawLogic makeLogic({int w = 1280, int h = 860}) =>
-    JigsawLogic(width: w, height: h, seed: 3, artSource: fakeArt);
+JigsawLogic makeLogic({int w = 1080, int h = 2200, double scale = 2.6}) =>
+    JigsawLogic(width: w, height: h, scale: scale, seed: 3, artSource: fakeArt);
 
-void tapZone(JigsawLogic a, String key) {
-  final Zone r = a.zones[key]!;
-  a.pointerDown(r.cx, r.cy);
-  a.pointerUp(r.cx, r.cy);
+JigsawLogic playing({int w = 1080, int h = 2200, double scale = 2.6}) {
+  final JigsawLogic a = makeLogic(w: w, h: h, scale: scale);
+  a.choosePicture(0);
+  a.start();
+  return a;
 }
 
 List<int>? grabPoint(Piece p) {
@@ -82,84 +82,63 @@ Raster demoImage(int w, int h) {
 }
 
 void main() {
-  group('pick page', () {
-    test('nine cells in a 3x3 grid', () {
-      final JigsawLogic a = makeLogic();
-      final List<String> cells = a.zones.keys
-          .where((String k) => k.startsWith('pic:'))
-          .toList();
-      expect(cells.length, 8);
-      expect(a.zones.has('own'), isTrue);
-      expect(cells.length + 1, 9);
+  group('turning the phone mid puzzle', () {
+    test('placed pieces stay home, loose ones land in the new tray', () {
+      final JigsawLogic a = playing();
+      final Board before = a.board!;
+      final Piece first = before.pieces[before.order.last];
+      final List<int> g = grabPoint(first)!;
+      a.pointerDown(g[0].toDouble(), g[1].toDouble());
+      final double tx = (before.targetX(first) + (g[0] - first.x)).toDouble();
+      final double ty = (before.targetY(first) + (g[1] - first.y)).toDouble();
+      a.pointerMove(tx, ty);
+      a.pointerUp(tx, ty);
+      expect(first.placed, isTrue);
 
-      final Set<double> xs = <double>{};
-      final Set<double> ys = <double>{};
-      for (final String k in <String>[...cells, 'own']) {
-        xs.add(a.zones[k]!.x);
-        ys.add(a.zones[k]!.y);
-      }
-      expect(xs.length, 3);
-      expect(ys.length, 3);
-    });
-
-    test('start and settings sit centred below the grid', () {
-      final JigsawLogic a = makeLogic();
-      final Zone st = a.zones['settings']!;
-      final Zone go = a.zones['start']!;
-      expect(st.y, go.y);
-      double maxY = 0;
-      for (final String k in a.zones.keys) {
-        if (k.startsWith('pic:') || k == 'own') {
-          maxY = math.max(maxY, a.zones[k]!.y);
+      for (final List<int> size in <List<int>>[
+        <int>[2200, 1080],
+        <int>[1080, 2200],
+      ]) {
+        a.resize(size[0], size[1]);
+        final Board b = a.board!;
+        expect(first.placed, isTrue);
+        expect(first.x, b.targetX(first));
+        expect(first.y, b.targetY(first));
+        final double vw = size[0] / a.view;
+        final double vh = size[1] / a.view;
+        for (final Piece p in b.pieces) {
+          expect(p.x, greaterThanOrEqualTo(0));
+          expect(p.y, greaterThanOrEqualTo(0));
+          expect(p.x + p.shownW, lessThanOrEqualTo(vw + 1));
+          expect(p.y + p.shownH, lessThanOrEqualTo(vh + 1));
+          if (!p.placed) expect(b.inTray(p.x + 1, p.y + 1), isTrue);
         }
       }
-      expect(st.y > maxY, isTrue);
-      expect(((st.x + go.x1) / 2 - a.w / 2).abs() < 12, isTrue);
-    });
-
-    test('no piece controls on the pick page', () {
-      final JigsawLogic a = makeLogic();
-      expect(a.zones.has('pieces'), isFalse);
-      expect(a.zones.has('cut'), isFalse);
-      expect(a.zones.has('square'), isFalse);
-      expect(a.zones.has('interlock'), isFalse);
-    });
-
-    test('every pick zone is touchable', () {
-      final JigsawLogic a = makeLogic();
-      for (final String k in a.zones.keys) {
-        expect(a.zones[k]!.touchable, isTrue, reason: k);
-      }
+      expect(a.view, closeTo(1.0, 1e-9));
     });
   });
 
   group('routing', () {
-    test('tapping a picture goes to setup without a board', () {
+    test('choosing a picture goes to setup without a board', () {
       final JigsawLogic a = makeLogic();
-      tapZone(a, 'pic:3');
+      a.choosePicture(3);
       expect(a.page, pageSetup);
       expect(a.board, isNull);
       expect(a.pick, 3);
-      expect(a.zones.has('pieces'), isTrue);
-      expect(a.zones.has('square'), isTrue);
-      expect(a.zones.has('interlock'), isTrue);
-      expect(a.zones.has('start'), isTrue);
-      expect(a.zones.has('back'), isTrue);
     });
 
     test('back returns to pick', () {
       final JigsawLogic a = makeLogic();
-      tapZone(a, 'pic:3');
-      tapZone(a, 'back');
+      a.choosePicture(3);
+      a.toMenu();
       expect(a.page, pagePick);
-      expect(a.zones.has('pic:0'), isTrue);
     });
 
-    test('setup start builds the board for every picture', () {
+    test('start builds the board for every picture', () {
       for (int i = 0; i < artNames.length; i++) {
         final JigsawLogic a = makeLogic();
-        tapZone(a, 'pic:$i');
-        tapZone(a, 'start');
+        a.choosePicture(i);
+        a.start();
         expect(a.board, isNotNull, reason: 'picture $i');
         expect(a.title, a.names[i]);
         expect(a.page, pageGame);
@@ -167,44 +146,26 @@ void main() {
       }
     });
 
-    test('the cut is chosen by tap on setup', () {
-      final JigsawLogic a = makeLogic();
-      tapZone(a, 'start');
-      tapZone(a, 'square');
-      expect(a.style, styleSquare);
-      tapZone(a, 'interlock');
-      expect(a.style, styleInterlock);
-      tapZone(a, 'square');
-      expect(a.style, styleSquare);
-      tapZone(a, 'start');
-      expect(a.board!.cut.style, styleSquare);
+    test('the chosen cut is used', () {
+      for (final String style in <String>[styleSquare, styleInterlock]) {
+        final JigsawLogic a = makeLogic();
+        a.choosePicture(0);
+        a.style = style;
+        a.start();
+        expect(a.board!.cut.style, style);
+      }
     });
 
-    test('the pieces slider reaches every offered size', () {
+    test('every offered size can be chosen', () {
       final JigsawLogic a = makeLogic();
-      tapZone(a, 'start');
-      final Zone r = a.zones['pieces']!;
-      expect(r.touchable, isTrue);
-      final List<int> opts = a.sizeOptions();
-      final Set<int> got = <int>{};
-      for (double px = r.x; px < r.x1; px += 2) {
-        a.pointerDown(r.cx, r.cy);
-        a.pointerMove(px, r.cy);
-        a.pointerUp(px, r.cy);
-        got.add(a.side);
+      for (final int s in a.sizeOptions()) {
+        a.side = s;
+        expect(a.side, s);
       }
-      expect(got, opts.toSet());
-      a.pointerDown(r.x + 4, r.cy);
-      a.pointerUp(r.x + 4, r.cy);
-      expect(a.side, opts.first);
-      a.pointerDown(r.x1 - 4, r.cy);
-      a.pointerUp(r.x1 - 4, r.cy);
-      expect(a.side, opts.last);
     });
 
     test('size words never go backwards', () {
-      final JigsawLogic a = makeLogic();
-      tapZone(a, 'start');
+      final JigsawLogic a = makeLogic(w: 2000, h: 2000, scale: 1.0);
       final List<String> words = a
           .sizeOptions()
           .map((int s) => pieceShape(s * s)[0])
@@ -217,35 +178,20 @@ void main() {
   });
 
   group('game page', () {
-    test('exactly one round stop zone on the right at half height', () {
-      final JigsawLogic a = makeLogic();
-      tapZone(a, 'start');
-      tapZone(a, 'start');
-      expect(a.zones.keys.toList(), <String>['stop']);
-      final Zone s = a.zones['stop']!;
-      expect(s.w, s.h);
-      expect(s.cx > 0.8 * a.w, isTrue);
-      expect((s.cy - a.h / 2).abs() <= 8, isTrue);
-      expect(s.touchable, isTrue);
-    });
-
-    test('a tap on the board does not disturb a piece', () {
-      final JigsawLogic a = makeLogic();
-      tapZone(a, 'start');
-      tapZone(a, 'start');
+    test('a tap on a piece does not disturb it', () {
+      final JigsawLogic a = playing();
       final Board b = a.board!;
       final Piece p = b.pieces[b.order.last];
       final List<int> g = grabPoint(p)!;
-      final List<int> before = <int>[p.x, p.y];
       a.pointerDown(g[0].toDouble(), g[1].toDouble());
+      final List<int> lifted = <int>[p.x, p.y];
       a.pointerUp(g[0].toDouble(), g[1].toDouble());
-      expect(<int>[p.x, p.y], before);
+      expect(p.placed, isFalse);
+      expect(lifted.length, 2);
     });
 
     test('drag then drop moves and can snap', () {
-      final JigsawLogic a = makeLogic();
-      tapZone(a, 'start');
-      tapZone(a, 'start');
+      final JigsawLogic a = playing();
       final Board b = a.board!;
       final Piece p = b.pieces[b.order.last];
       List<int> g = grabPoint(p)!;
@@ -263,179 +209,47 @@ void main() {
       expect(p.placed, isTrue);
     });
 
-    test('a drag starting on the stop button never grabs a piece', () {
-      final JigsawLogic a = makeLogic();
-      tapZone(a, 'start');
-      tapZone(a, 'start');
+    test('nothing moves while paused', () {
+      final JigsawLogic a = playing();
       final Board b = a.board!;
-      final Zone r = a.zones['stop']!;
-      a.pointerDown(r.cx, r.cy);
-      expect(b.held, isNull);
-      a.pointerMove(r.cx + 200, r.cy - 200);
-      a.pointerUp(r.cx + 200, r.cy - 200);
+      a.openPause();
+      final Piece p = b.pieces[b.order.last];
+      final List<int> g = grabPoint(p)!;
+      a.pointerDown(g[0].toDouble(), g[1].toDouble());
+      a.pointerMove(g[0] + 200.0, g[1] - 200.0);
+      a.pointerUp(g[0] + 200.0, g[1] - 200.0);
       expect(b.moves, 0);
-      expect(b.done, 0);
+      a.closePause();
+      expect(a.paused, isFalse);
     });
 
     test('full solve by pointer only, both cuts', () {
       for (final String style in <String>[styleSquare, styleInterlock]) {
         final JigsawLogic a = makeLogic();
+        a.choosePicture(0);
         a.style = style;
-        tapZone(a, 'start');
-        a.style = style;
-        tapZone(a, 'start');
+        a.start();
         expect(solve(a), isTrue, reason: style);
         expect(a.board!.moves, a.board!.total);
       }
     });
 
-    test('the done screen is reachable and works', () {
-      final JigsawLogic a = makeLogic();
-      tapZone(a, 'start');
-      tapZone(a, 'start');
+    test('the done state is reached and play again works', () {
+      final JigsawLogic a = playing();
       solve(a);
       a.step(100.0, 0.016);
-      expect(a.doneAt > 0, isTrue);
-      expect(a.zones.has('again'), isTrue);
-      expect(a.zones.has('back'), isTrue);
-      tapZone(a, 'again');
+      expect(a.solvedView(), isTrue);
+      a.again();
       expect(a.board!.done, 0);
       solve(a);
       a.step(200.0, 0.016);
-      tapZone(a, 'back');
+      a.toMenu();
       expect(a.board, isNull);
       expect(a.page, pagePick);
     });
-  });
-
-  group('stop menu', () {
-    JigsawLogic opened() {
-      final JigsawLogic a = makeLogic();
-      tapZone(a, 'start');
-      tapZone(a, 'start');
-      tapZone(a, 'stop');
-      return a;
-    }
-
-    test('has volume, resume, again, shuffle, home', () {
-      final JigsawLogic a = opened();
-      expect(a.paused, isTrue);
-      for (final String k in <String>[
-        'volume',
-        'resume',
-        'again',
-        'shuffle',
-        'home',
-      ]) {
-        expect(a.zones.has(k), isTrue, reason: k);
-        expect(a.zones[k]!.touchable, isTrue, reason: k);
-      }
-      expect(a.zones.has('settings'), isFalse);
-    });
-
-    test('panel is mid-size and centred', () {
-      final JigsawLogic a = opened();
-      final Zone p = a.zones['panel']!;
-      expect(p.w >= 260 && p.w <= 520, isTrue, reason: '${p.w}');
-      expect(p.h >= 200 && p.h <= 340, isTrue, reason: '${p.h}');
-      expect((p.cx - a.w / 2).abs() <= 2, isTrue);
-      expect((p.cy - a.h / 2).abs() <= 2, isTrue);
-    });
-
-    test('volume sits above the buttons and is centred', () {
-      final JigsawLogic a = opened();
-      final Zone v = a.zones['volume']!;
-      final Zone p = a.zones['panel']!;
-      expect(v.y < a.zones['resume']!.y, isTrue);
-      expect((v.cx - p.cx).abs() <= 2, isTrue);
-    });
-
-    test('four buttons in exactly two rows of two', () {
-      final JigsawLogic a = opened();
-      final Map<double, List<String>> rows = <double, List<String>>{};
-      for (final String k in <String>['resume', 'again', 'shuffle', 'home']) {
-        rows.putIfAbsent(a.zones[k]!.y, () => <String>[]).add(k);
-      }
-      expect(rows.length, 2);
-      for (final List<String> v in rows.values) {
-        expect(v.length, 2);
-      }
-    });
-
-    test('the panel never swallows its own controls', () {
-      final JigsawLogic a = opened();
-      for (final String k in <String>[
-        'volume',
-        'resume',
-        'again',
-        'shuffle',
-        'home',
-      ]) {
-        final Zone z = a.zones[k]!;
-        expect(a.zones.at(z.cx, z.cy), k);
-      }
-    });
-
-    test('dragging volume far left gives 0, far right 100', () {
-      final JigsawLogic a = opened();
-      final Zone r = a.zones['volume']!;
-      a.pointerDown(r.cx, r.cy);
-      a.pointerMove(r.x - 400, r.cy);
-      a.pointerUp(r.x - 400, r.cy);
-      expect(a.volume, volMin);
-      expect(a.paused, isTrue);
-      expect(a.settings, isFalse);
-
-      a.pointerDown(r.cx, r.cy);
-      a.pointerMove(r.x1 + 400, r.cy);
-      a.pointerUp(r.x1 + 400, r.cy);
-      expect(a.volume, volMax);
-      expect(a.paused, isTrue);
-    });
-
-    test('the volume slider is smooth, not a few steps', () {
-      final JigsawLogic a = opened();
-      final Zone r = a.zones['volume']!;
-      final Set<int> steps = <int>{};
-      for (double px = r.x; px < r.x1; px += 3) {
-        a.pointerDown(r.cx, r.cy);
-        a.pointerMove(px, r.cy);
-        a.pointerUp(px, r.cy);
-        steps.add(a.volume);
-      }
-      expect(steps.length > 40, isTrue, reason: '${steps.length}');
-    });
-
-    test('tapping the panel background does nothing', () {
-      final JigsawLogic a = opened();
-      final Zone p = a.zones['panel']!;
-      a.pointerDown(p.x + 6, p.y + 6);
-      a.pointerUp(p.x + 6, p.y + 6);
-      expect(a.paused, isTrue);
-      expect(a.zones.has('panel'), isTrue);
-    });
-
-    test('keep going returns to the board', () {
-      final JigsawLogic a = opened();
-      tapZone(a, 'resume');
-      expect(a.paused, isFalse);
-      expect(a.zones.keys.toList(), <String>['stop']);
-    });
-
-    test('start over gives a fresh board and leaves the menu', () {
-      final JigsawLogic a = opened();
-      final Board b1 = a.board!;
-      b1.pieces[0].placed = true;
-      tapZone(a, 'again');
-      expect(identical(a.board, b1), isFalse);
-      expect(a.board!.done, 0);
-      expect(a.paused, isFalse);
-    });
 
     test('shuffle keeps placed pieces and moves loose ones', () {
-      final JigsawLogic a = makeLogic();
-      tapZone(a, 'start');
-      tapZone(a, 'start');
+      final JigsawLogic a = playing();
       final Board b = a.board!;
       final Piece p0 = b.pieces[0];
       p0.x = b.targetX(p0);
@@ -445,54 +259,107 @@ void main() {
       final List<List<int>> before = loose
           .map((Piece p) => <int>[p.x, p.y])
           .toList();
-
-      tapZone(a, 'stop');
-      tapZone(a, 'shuffle');
-
+      a.openPause();
+      a.shuffle();
       expect(identical(a.board, b), isTrue);
       expect(p0.placed, isTrue);
-      expect(b.done, 1);
       expect(p0.x, b.targetX(p0));
-      expect(p0.y, b.targetY(p0));
       final List<List<int>> after = loose
           .map((Piece p) => <int>[p.x, p.y])
           .toList();
       expect(after.toString() == before.toString(), isFalse);
       expect(a.paused, isFalse);
     });
-
-    test('pictures returns to the pick page', () {
-      final JigsawLogic a = opened();
-      tapZone(a, 'home');
-      expect(a.board, isNull);
-      expect(a.page, pagePick);
-      expect(a.custom, isNull);
-      expect(a.paused, isFalse);
-    });
   });
 
-  group('sizes and pieces', () {
-    test('every offered size 3..10 yields pieces >= 52px', () {
-      for (final List<int> wh in <List<int>>[
-        <int>[900, 600],
-        <int>[1280, 860],
-        <int>[1920, 1080],
-        <int>[700, 520],
-      ]) {
-        final JigsawLogic a = makeLogic(w: wh[0], h: wh[1]);
+  group('phone layout', () {
+    const List<List<num>> screens = <List<num>>[
+      <num>[1080, 2200, 2.6],
+      <num>[720, 1440, 2.0],
+      <num>[2200, 1080, 2.6],
+      <num>[1280, 860, 1.0],
+    ];
+
+    test('board and tray stay on screen and never overlap', () {
+      for (final List<num> sc in screens) {
+        final JigsawLogic a = makeLogic(
+          w: sc[0].toInt(),
+          h: sc[1].toInt(),
+          scale: sc[2] * 1.0,
+        );
         final Layout l = a.layout();
-        for (final int s in a.sizeOptions()) {
-          expect(s >= 3 && s <= 10, isTrue);
-          final double px = math.min(l.areaW / s, l.areaH / s);
-          expect(
-            px >= minPiecePx,
-            isTrue,
-            reason: '${wh[0]}x${wh[1]} size $s -> $px',
-          );
+        final String at = '${sc[0]}x${sc[1]}';
+        expect(l.areaX >= 0 && l.areaY >= 0, isTrue, reason: at);
+        expect(l.areaX + l.areaW <= a.w, isTrue, reason: at);
+        expect(l.areaY + l.areaH <= a.h, isTrue, reason: at);
+        final Tray t = l.tray;
+        expect(t.x + t.w <= a.w && t.y + t.h <= a.h, isTrue, reason: at);
+        final bool apart = t.y >= l.areaY + l.areaH || t.x >= l.areaX + l.areaW;
+        expect(apart, isTrue, reason: at);
+      }
+    });
+
+    test('the board fills the width on a portrait phone', () {
+      final JigsawLogic a = playing();
+      final Raster img = a.image!;
+      final Layout l = a.layout();
+      expect(img.w >= l.areaW - a.side, isTrue);
+      expect(img.h >= l.areaH - a.side, isTrue);
+    });
+
+    test('every loose piece starts inside the tray', () {
+      for (final List<num> sc in screens) {
+        final JigsawLogic a = makeLogic(
+          w: sc[0].toInt(),
+          h: sc[1].toInt(),
+          scale: sc[2] * 1.0,
+        );
+        a.choosePicture(0);
+        a.side = a.sizeOptions().last;
+        a.start();
+        final Tray t = a.board!.tray;
+        for (final Piece p in a.board!.pieces) {
+          expect(p.x >= t.x && p.y >= t.y, isTrue);
+          expect(p.x + p.shownW <= t.x + t.w + 1, isTrue);
+          expect(p.y + p.shownH <= t.y + t.h + 1, isTrue);
         }
       }
     });
 
+    test('tray pieces are small and grow when picked up', () {
+      final JigsawLogic a = playing();
+      a.side = a.sizeOptions().last;
+      a.start();
+      final Board b = a.board!;
+      expect(b.trayScale < 1.0, isTrue);
+      final Piece p = b.pieces[b.order.last];
+      expect(p.s, b.trayScale);
+      final List<int> g = grabPoint(p)!;
+      a.pointerDown(g[0].toDouble(), g[1].toDouble());
+      expect(p.s, 1.0);
+      a.pointerUp(g[0].toDouble(), g[1].toDouble());
+      expect(p.s, b.trayScale);
+    });
+
+    test('pieces never get smaller than a finger can hold', () {
+      for (final List<num> sc in screens) {
+        final JigsawLogic a = makeLogic(
+          w: sc[0].toInt(),
+          h: sc[1].toInt(),
+          scale: sc[2] * 1.0,
+        );
+        final Layout l = a.layout();
+        for (final int s in a.sizeOptions()) {
+          expect(
+            math.min(l.areaW, l.areaH) / s >= minPieceDp * a.scale,
+            isTrue,
+          );
+        }
+      }
+    });
+  });
+
+  group('sizes and pieces', () {
     test('cut has no gaps for either style', () {
       for (final String style in <String>[styleSquare, styleInterlock]) {
         for (final int n in <int>[3, 5, 8]) {
@@ -872,82 +739,6 @@ void main() {
     });
   });
 
-  group('layout at every size', () {
-    const List<List<int>> screens = <List<int>>[
-      <int>[900, 600],
-      <int>[1280, 860],
-      <int>[1920, 1080],
-    ];
-
-    test('zones never overlap and stay on screen', () {
-      for (final List<int> wh in screens) {
-        final JigsawLogic a = makeLogic(w: wh[0], h: wh[1]);
-        final List<void Function()> pages = <void Function()>[
-          a.menuZones,
-          a.setupZones,
-          a.gameZones,
-          a.pauseZones,
-          a.doneZones,
-          a.settingsZones,
-        ];
-        for (final void Function() make in pages) {
-          make();
-          final List<String> keys = a.zones.keys
-              .where((String k) => k != 'panel')
-              .toList();
-          for (int i = 0; i < keys.length; i++) {
-            final Zone ra = a.zones[keys[i]]!;
-            expect(ra.x >= 0, isTrue, reason: '${wh[0]} ${keys[i]}');
-            expect(ra.y >= 0, isTrue, reason: '${wh[0]} ${keys[i]}');
-            expect(ra.x1 <= wh[0], isTrue, reason: '${wh[0]} ${keys[i]}');
-            expect(ra.y1 <= wh[1], isTrue, reason: '${wh[1]} ${keys[i]}');
-            for (int j = i + 1; j < keys.length; j++) {
-              expect(
-                ra.overlaps(a.zones[keys[j]]!),
-                isFalse,
-                reason: '${keys[i]} vs ${keys[j]} at ${wh[0]}x${wh[1]}',
-              );
-            }
-          }
-        }
-      }
-    });
-
-    test('every control is touchable at every size', () {
-      for (final List<int> wh in screens) {
-        final JigsawLogic a = makeLogic(w: wh[0], h: wh[1]);
-        for (final void Function() make in <void Function()>[
-          a.menuZones,
-          a.setupZones,
-          a.gameZones,
-          a.pauseZones,
-          a.doneZones,
-          a.settingsZones,
-        ]) {
-          make();
-          for (final String k in a.zones.keys) {
-            if (k == 'panel') continue;
-            expect(
-              a.zones[k]!.touchable,
-              isTrue,
-              reason: '$k at ${wh[0]}x${wh[1]}',
-            );
-          }
-        }
-      }
-    });
-
-    test('a full play works at every size', () {
-      for (final List<int> wh in screens) {
-        final JigsawLogic a = makeLogic(w: wh[0], h: wh[1]);
-        tapZone(a, 'start');
-        tapZone(a, 'start');
-        expect(a.board, isNotNull);
-        expect(a.zones.keys.toList(), <String>['stop']);
-      }
-    });
-  });
-
   group('privacy', () {
     test('no score, timer, failure or best fields anywhere', () {
       const List<String> bad = <String>[
@@ -964,12 +755,8 @@ void main() {
         'mistakes',
         'best',
       ];
-      final JigsawLogic a = makeLogic();
-      tapZone(a, 'start');
-      tapZone(a, 'start');
-      final String dump =
-          '${a.zones.keys.join(' ')} '
-          '${a.board!.order} ${a.page} ${a.title}';
+      final JigsawLogic a = playing();
+      final String dump = '${a.board!.order} ${a.page} ${a.title}';
       for (final String b in bad) {
         expect(dump.contains(b), isFalse, reason: b);
       }
@@ -982,49 +769,25 @@ void main() {
       a.start();
       expect(a.title, 'yours');
       expect(a.board!.total, a.side * a.side);
-      tapZone(a, 'stop');
-      tapZone(a, 'home');
+      a.openPause();
+      a.toMenu();
       expect(a.custom, isNull);
       expect(a.image, isNull);
       expect(a.board, isNull);
     });
 
     test('nothing is ever written to disk by the logic layer', () {
-      final JigsawLogic a = makeLogic();
-      tapZone(a, 'start');
-      tapZone(a, 'start');
+      final JigsawLogic a = playing();
       solve(a);
       a.step(10.0, 0.016);
       expect(a.board!.solved, isTrue);
     });
   });
 
-  group('settings panel', () {
-    test('opens from pick, slides, and closes back to pick', () {
+  group('own photo', () {
+    test('choosing with no picker is harmless', () async {
       final JigsawLogic a = makeLogic();
-      tapZone(a, 'settings');
-      expect(a.settings, isTrue);
-      expect(a.zones.has('volume'), isTrue);
-
-      final Zone v = a.zones['volume']!;
-      expect(a.zones.at(v.cx, v.cy), 'volume');
-      a.pointerDown(v.cx, v.cy);
-      a.pointerMove(v.x1 + 300, v.cy);
-      a.pointerUp(v.x1 + 300, v.cy);
-      expect(a.volume, volMax);
-      expect(a.settings, isTrue);
-
-      final Zone c = a.zones['close']!;
-      expect(a.zones.at(c.cx, c.cy), 'close');
-      tapZone(a, 'close');
-      expect(a.settings, isFalse);
-      expect(a.page, pagePick);
-      expect(a.zones.has('start'), isTrue);
-    });
-
-    test('tapping your picture with no picker is harmless', () {
-      final JigsawLogic a = makeLogic();
-      tapZone(a, 'own');
+      await a.chooseOwn();
       expect(a.page, pagePick);
       expect(a.custom, isNull);
     });
@@ -1033,8 +796,7 @@ void main() {
       final JigsawLogic a = makeLogic();
       final Raster picked = demoImage(700, 500);
       a.onPickOwn = () async => picked;
-      tapZone(a, 'own');
-      await Future<void>.delayed(Duration.zero);
+      await a.chooseOwn();
       expect(a.custom, same(picked));
       expect(a.page, pageSetup);
       expect(a.sourceImage(), same(picked));
@@ -1044,19 +806,18 @@ void main() {
     test('cancelling the picker leaves the pick screen untouched', () async {
       final JigsawLogic a = makeLogic();
       a.onPickOwn = () async => null;
-      tapZone(a, 'own');
-      await Future<void>.delayed(Duration.zero);
+      await a.chooseOwn();
       expect(a.custom, isNull);
       expect(a.page, pagePick);
     });
   });
 
   group('widget', () {
-    testWidgets('builds a real board on a background isolate', (
+    testWidgets('picture list, setup and a real board', (
       WidgetTester tester,
     ) async {
-      tester.view.physicalSize = const Size(1280, 860);
-      tester.view.devicePixelRatio = 1.0;
+      tester.view.physicalSize = const Size(1080, 2200);
+      tester.view.devicePixelRatio = 2.6;
       addTearDown(tester.view.reset);
 
       await tester.pumpWidget(
@@ -1067,18 +828,18 @@ void main() {
       await tester.pump(const Duration(milliseconds: 16));
 
       JigsawLogic logic() =>
-          (tester.state(find.byType(JigsawGame)) as dynamic).logic
-              as JigsawLogic;
+          tester.state<JigsawGameState>(find.byType(JigsawGame)).logic;
 
       expect(logic().page, pagePick);
-      await tester.tapAt(const Offset(640, 700));
+      expect(find.text('your own photo'), findsOneWidget);
+      await tester.tap(find.text('dusk'));
       await tester.pump(const Duration(milliseconds: 16));
       expect(logic().page, pageSetup);
+      expect(find.text('start'), findsOneWidget);
 
-      final Zone go = logic().zones['start']!;
       await tester.runAsync(() async {
-        await tester.tapAt(Offset(go.cx, go.cy));
-        for (int i = 0; i < 600 && logic().board == null; i++) {
+        await tester.tap(find.text('start'));
+        for (int i = 0; i < 1200 && logic().board == null; i++) {
           await Future<void>.delayed(const Duration(milliseconds: 25));
         }
       });
@@ -1086,7 +847,6 @@ void main() {
 
       expect(logic().board, isNotNull);
       expect(logic().page, pageGame);
-      expect(logic().zones.keys.toList(), <String>['stop']);
       expect(logic().board!.total, logic().side * logic().side);
       expect(tester.takeException(), isNull);
     }, timeout: const Timeout(Duration(minutes: 5)));

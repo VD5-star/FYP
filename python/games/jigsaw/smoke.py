@@ -2,6 +2,17 @@ import threading
 import time
 import cv2
 import numpy as np
+import sounddevice
+class QuietStream:
+    def __init__(self, *a, **k) -> None:
+        pass
+    def start(self) -> None:
+        pass
+    def stop(self) -> None:
+        pass
+    def close(self) -> None:
+        pass
+sounddevice.OutputStream = QuietStream
 import audio
 import draw
 import main as M
@@ -291,8 +302,7 @@ s = a.zones["stop"]
 ok("it is round", s.w == s.h, f"{s.w}x{s.h}")
 ok("it is big enough to touch", s.touchable())
 ok("it sits on the right", s.cx > a.w * 0.8, f"cx={s.cx} of {a.w}")
-ok("it sits at the middle height", abs(s.cy - a.h // 2) <= 8,
-   f"cy={s.cy} of {a.h}")
+ok("it sits in the top bar", s.cy < 64, f"cy={s.cy} of {a.h}")
 tap_zone(a, "stop")
 ok("tapping it pauses", a.paused)
 for k in ("volume", "resume", "again", "shuffle", "home"):
@@ -302,10 +312,10 @@ for k in ("volume", "resume", "again", "shuffle", "home"):
 ok("every menu control is touchable",
    not [f for f in fails if "is touchable" in f])
 pnl = a.zones["panel"]
-ok("the panel is a middling size",
-   260 <= pnl.w <= 520 and 200 <= pnl.h <= 340, f"{pnl.w}x{pnl.h}")
-ok("it is centred", abs(pnl.cx - a.w // 2) <= 2
-   and abs(pnl.cy - a.h // 2) <= 2)
+ok("the sheet is a middling size",
+   260 <= pnl.w <= 720 and 200 <= pnl.h <= 340, f"{pnl.w}x{pnl.h}")
+ok("it rises from the bottom, centred", abs(pnl.cx - a.w // 2) <= 2
+   and pnl.y1 == a.h)
 vol = a.zones["volume"]
 ok("sound sits on top, across the middle",
    vol.y < a.zones["resume"].y and abs(vol.cx - pnl.cx) <= 2)

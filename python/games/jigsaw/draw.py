@@ -4,19 +4,16 @@ import cv2
 import numpy as np
 from board import SETTLE_SECONDS, Board
 from ui import Rect, Zones
-BG = (42, 38, 34)
-TRAY_BG = (52, 47, 43)
-FRAME = (78, 72, 66)
+import sys
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import kit
+BG = (43, 37, 26)
+TRAY_BG = (33, 28, 20)
+FRAME = (82, 74, 66)
 GHOST = 0.17
-TEXT = (214, 209, 202)
-DIM = (150, 145, 138)
-FAINT = (104, 99, 94)
-GLOW = (198, 214, 218)
+GLOW = (142, 200, 232)
 SPARK = (200, 220, 230)
-CARD = (60, 55, 50)
-CARD_ON = (84, 96, 100)
-EDGE = (96, 90, 84)
-FONT = cv2.FONT_HERSHEY_SIMPLEX
 def blit(canvas: np.ndarray, sprite: np.ndarray, alpha: np.ndarray,
          x: int, y: int, scale: float = 1.0,
          af: np.ndarray | None = None) -> None:
@@ -189,168 +186,160 @@ def _add_circle(canvas, cx, cy, rad, colour, thick) -> None:
     dst = canvas[y0:y1, x0:x1]
     np.clip(dst.astype(np.int16) + patch, 0, 255, out=dst,
             casting="unsafe")
-def _text_mid(canvas, txt, rect: Rect, scale=0.5, col=TEXT, thick=1):
-    (tw, th), _ = cv2.getTextSize(txt, FONT, scale, thick)
-    cv2.putText(canvas, txt, (rect.cx - tw // 2, rect.cy + th // 2),
-                FONT, scale, col, thick, cv2.LINE_AA)
-def _round_rect(canvas, r: Rect, col, rad=12, edge=None):
-    x, y, x1, y1 = r.x, r.y, r.x1 - 1, r.y1 - 1
-    rad = max(0, min(rad, r.w // 2, r.h // 2))
-    cv2.rectangle(canvas, (x + rad, y), (x1 - rad, y1), col, -1)
-    cv2.rectangle(canvas, (x, y + rad), (x1, y1 - rad), col, -1)
-    for cx, cy in ((x + rad, y + rad), (x1 - rad, y + rad),
-                   (x + rad, y1 - rad), (x1 - rad, y1 - rad)):
-        cv2.circle(canvas, (cx, cy), rad, col, -1, cv2.LINE_AA)
-    if edge is None:
-        return
-    cv2.line(canvas, (x + rad, y), (x1 - rad, y), edge, 1, cv2.LINE_AA)
-    cv2.line(canvas, (x + rad, y1), (x1 - rad, y1), edge, 1, cv2.LINE_AA)
-    cv2.line(canvas, (x, y + rad), (x, y1 - rad), edge, 1, cv2.LINE_AA)
-    cv2.line(canvas, (x1, y + rad), (x1, y1 - rad), edge, 1, cv2.LINE_AA)
-    for cx, cy, a0, a1 in ((x + rad, y + rad, 180, 270),
-                           (x1 - rad, y + rad, 270, 360),
-                           (x + rad, y1 - rad, 90, 180),
-                           (x1 - rad, y1 - rad, 0, 90)):
-        cv2.ellipse(canvas, (cx, cy), (rad, rad), 0, a0, a1, edge, 1,
-                    cv2.LINE_AA)
+LOOK = kit.Look(top=0xFF223038, bottom=0xFF111A1F, accent=0xFFE8C88E,
+                on_accent=0xFF2A2116, sheet=0xFF1B252B)
+TOP_BAR = 64
+SLIDER_PAD = 16
+def backdrop(canvas: np.ndarray) -> None:
+    kit.gradient(canvas, LOOK.top, LOOK.bottom)
 def draw_hud(canvas: np.ndarray, board: Board, name: str,
              zones: Zones, sound: str = "") -> None:
     h, w = canvas.shape[:2]
+    kit.fade_band(canvas, 0, TOP_BAR, 0.35)
+    kit.text(canvas, f"{board.done} of {board.total}", 24, TOP_BAR // 2, 20,
+             LOOK.text, "semi", "lm")
+    if name:
+        tw, _ = kit.measure(f"{board.done} of {board.total}", 20, "semi")
+        kit.text(canvas, name, 24 + tw + 16, TOP_BAR // 2, 15, LOOK.faint,
+                 "regular", "lm")
+    bw = min(220, w // 5)
+    x0 = w - 12 - 48 - 20 - bw
+    frac = board.done / max(1, board.total)
+    kit.rrect(canvas, kit.Rect(x0, TOP_BAR // 2 - 3, bw, 6), 3, LOOK.line)
+    if frac > 0:
+        kit.rrect(canvas, kit.Rect(x0, TOP_BAR // 2 - 3, max(6, int(bw * frac)),
+                                   6), 3, LOOK.accent)
     if "stop" in zones:
         r = zones["stop"]
-        rad = r.w // 2
-        cv2.circle(canvas, (r.cx, r.cy), rad, (26, 24, 22), -1, cv2.LINE_AA)
-        cv2.circle(canvas, (r.cx, r.cy), rad - 2, CARD, -1, cv2.LINE_AA)
-        cv2.circle(canvas, (r.cx, r.cy), rad - 2, EDGE, 1, cv2.LINE_AA)
-        s = max(8, rad // 3)
-        cv2.rectangle(canvas, (r.cx - s, r.cy - s), (r.cx + s, r.cy + s),
-                      DIM, -1, cv2.LINE_AA)
-    cv2.putText(canvas, name, (26, 36), FONT, 0.48, FAINT, 1, cv2.LINE_AA)
-    _progress(canvas, board, w, h)
+        kit.round_icon(canvas, r.cx, r.cy, LOOK, "pause", r.w)
+PAUSE_ACTIONS = [("resume", "keep going", "play", True),
+                 ("again", "start over", "refresh", False),
+                 ("shuffle", "shuffle", "shuffle", False),
+                 ("home", "pictures", "back", False)]
+def pause_layout(w: int, h: int) -> dict:
+    width = min(w, 720)
+    x = (w - width) // 2
+    top = h - (72 + 64 + 2 * 68 + 8)
+    inner = width - 40
+    cw = (inner - 10) // 2
+    z = {"panel": Rect(x, top, width, h - top),
+         "volume": Rect(x + 20, top + 62, inner, 52)}
+    for i, (k, _, _, _) in enumerate(PAUSE_ACTIONS):
+        r, c = divmod(i, 2)
+        z[k] = Rect(x + 20 + c * (cw + 10), top + 136 + r * 68, cw, 58)
+    return z
 def draw_pause(canvas: np.ndarray, zones: Zones, volume: int = 0,
                mute: bool = False) -> None:
-    cv2.convertScaleAbs(canvas, dst=canvas, alpha=0.42, beta=0.0)
-    if "panel" in zones:
-        _round_rect(canvas, zones["panel"], PANEL, rad=18, edge=EDGE)
-    if "volume" in zones:
-        r = zones["volume"]
-        y = r.cy + 6
-        x0, x1 = r.x + SLIDER_PAD, r.x1 - SLIDER_PAD
-        label = "sound off" if mute else f"sound {volume}"
-        (lw, _), _ = cv2.getTextSize(label, FONT, 0.44, 1)
-        cv2.putText(canvas, label, (r.cx - lw // 2, r.y + 8), FONT, 0.44,
-                    FAINT if mute else DIM, 1, cv2.LINE_AA)
-        cv2.line(canvas, (x0, y), (x1, y), (72, 68, 64), 5, cv2.LINE_AA)
-        kx = slider_knob(r, volume, 0, 100)
-        if kx > x0 and not mute:
-            cv2.line(canvas, (x0, y), (kx, y), GLOW, 5, cv2.LINE_AA)
-        cv2.circle(canvas, (kx, y), 13, PANEL, -1, cv2.LINE_AA)
-        cv2.circle(canvas, (kx, y), 11, EDGE if mute else GLOW, -1,
-                   cv2.LINE_AA)
-    for key, label, lead in (("resume", "keep going", True),
-                             ("again", "start over", False),
-                             ("shuffle", "shuffle", False),
-                             ("home", "pictures", False)):
-        if key not in zones:
-            continue
+    h, w = canvas.shape[:2]
+    kit.shade(canvas, 0.45)
+    p = zones["panel"]
+    kit.rrect(canvas, Rect(p.x, p.y, p.w, p.h + 30), 24, LOOK.sheet)
+    kit.rrect(canvas, Rect(w // 2 - 16, p.y + 10, 32, 4), 2, LOOK.faint)
+    kit.text(canvas, "paused", w // 2, p.y + 44, 20, LOOK.text, "semi", "mm")
+    v = zones["volume"]
+    kit.text(canvas, "sound off" if mute else f"sound {volume}", v.x, v.y + 4,
+             14, LOOK.faint if mute else LOOK.dim)
+    kit.slider(canvas, Rect(v.x, v.y + 18, v.w, v.h - 18), LOOK,
+               0 if mute else volume, 0, 100)
+    for key, label, glyph, lead in PAUSE_ACTIONS:
         r = zones[key]
-        _round_rect(canvas, r, CARD_ON if lead else CARD,
-                    edge=GLOW if lead else EDGE)
-        _text_mid(canvas, label, r, 0.46, TEXT if lead else DIM)
+        if lead:
+            kit.big_button(canvas, r, LOOK, label)
+        else:
+            kit.rrect(canvas, r, 18, LOOK.surface)
+            kit.icon(canvas, glyph, r.x + 30, r.cy, 22, LOOK.dim)
+            kit.text(canvas, label, r.x + 54, r.cy, 17, LOOK.text, "regular",
+                     "lm")
+def setup_layout(w: int, h: int) -> dict:
+    wide = w > h
+    if wide:
+        pw = int(np.clip(w * 0.48, 320, 460))
+        px = w - pw
+        inner = pw - 40
+        y = TOP_BAR + 8
+        preview = Rect(20, TOP_BAR + 4, px - 28, h - TOP_BAR - 24)
+    else:
+        px, inner = 0, w - 40
+        preview = Rect(20, TOP_BAR + 4, w - 40, int((h - TOP_BAR) * 0.30))
+        y = preview.y1 + 20
+    x = px + 20
+    half = (inner - 12) // 2
+    return {"preview": preview,
+            "pieces": Rect(x, y + 64, inner, 44),
+            "square": Rect(x, y + 180, half, 96),
+            "interlock": Rect(x + half + 12, y + 180, half, 96),
+            "start": Rect(x, h - 20 - 58, inner, 58),
+            "back": Rect(16, 8, 48, 48),
+            "words": (x, y), "edges": (x, y + 150)}
 def draw_setup(canvas: np.ndarray, zones: Zones, sizes: list[int],
                size_pick: int, style: str, options: list[int],
-               thumb: np.ndarray | None = None) -> None:
-    cv2.rectangle(canvas, (0, 0), (canvas.shape[1], canvas.shape[0]), BG, -1)
+               thumb: np.ndarray | None = None, title: str = "") -> None:
+    backdrop(canvas)
     h, w = canvas.shape[:2]
-    (tw2, _), _ = cv2.getTextSize("how do you want it", FONT, 0.62, 1)
-    cv2.putText(canvas, "how do you want it", ((w - tw2) // 2, 64), FONT,
-                0.62, TEXT, 1, cv2.LINE_AA)
+    lay = setup_layout(w, h)
+    if "back" in zones:
+        r = zones["back"]
+        kit.round_icon(canvas, r.cx, r.cy, LOOK, "back", r.w)
+    kit.text(canvas, title or "how do you want it", 80, 32, 20, LOOK.text,
+             "semi", "lm")
     if thumb is not None:
-        top = 96
+        pr = lay["preview"]
         th, tw = thumb.shape[:2]
-        room = max(0, int(h * 0.40) - top)
-        if th > room:
-            sc = room / float(th)
-            thumb = cv2.resize(thumb, (max(1, int(tw * sc)), max(1, room)),
-                               interpolation=cv2.INTER_AREA)
-            th, tw = thumb.shape[:2]
-        x = (w - tw) // 2
-        cut = canvas[top:top + th, x:x + tw]
-        cv2.addWeighted(thumb, 0.5, cut, 0.5, 0.0, dst=cut)
+        s = min(pr.w / tw, pr.h / th)
+        nw, nh = max(1, int(tw * s)), max(1, int(th * s))
+        img = cv2.resize(thumb, (nw, nh), interpolation=cv2.INTER_AREA)
+        x, y = pr.x + (pr.w - nw) // 2, pr.y + (pr.h - nh) // 2
+        mask = kit._mask(nw, nh, 20)
+        roi = canvas[y:y + nh, x:x + nw]
+        a = (mask.astype(np.float32) / 255.0)[..., None]
+        canvas[y:y + nh, x:x + nw] = (img * a + roi * (1 - a)).astype(np.uint8)
+    wx, wy = lay["words"]
+    kit.section_label(canvas, wx, wy, LOOK, "pieces")
     if "pieces" in zones:
         r = zones["pieces"]
         side = sizes[size_pick]
         idx = options.index(side) if side in options else 0
-        top = max(1, len(options) - 1)
-        y = r.cy
-        x0, x1 = r.x + SLIDER_PAD, r.x1 - SLIDER_PAD
-        cv2.line(canvas, (x0, y), (x1, y), (72, 68, 64), 5, cv2.LINE_AA)
-        kx = slider_knob(r, idx, 0, top)
-        if kx > x0:
-            cv2.line(canvas, (x0, y), (kx, y), GLOW, 5, cv2.LINE_AA)
-        for i in range(len(options)):
-            cv2.circle(canvas, (slider_knob(r, i, 0, top), y + 20), 2,
-                       FAINT, -1, cv2.LINE_AA)
-        cv2.circle(canvas, (kx, y), 14, BG, -1, cv2.LINE_AA)
-        cv2.circle(canvas, (kx, y), 12, GLOW, -1, cv2.LINE_AA)
         count = side * side
         name, detail = piece_shape(count)
-        big = f"{count} pieces"
-        (bw, _), _ = cv2.getTextSize(big, FONT, 0.66, 1)
-        cv2.putText(canvas, big, (r.cx - bw // 2, y - 40), FONT, 0.66, TEXT,
-                    1, cv2.LINE_AA)
-        (nw, _), _ = cv2.getTextSize(name, FONT, 0.48, 1)
-        cv2.putText(canvas, name, (r.cx - nw // 2, y + 52), FONT, 0.48,
-                    GLOW, 1, cv2.LINE_AA)
-        (dw, _), _ = cv2.getTextSize(detail, FONT, 0.40, 1)
-        cv2.putText(canvas, detail, (r.cx - dw // 2, y + 78), FONT, 0.40,
-                    FAINT, 1, cv2.LINE_AA)
-    for key, label, sub in (("square", "straight", "plain square edges"),
-                            ("interlock", "interlocking", "tabs that hook")):
-        if key not in zones:
-            continue
-        r = zones[key]
-        on = style == key
-        _round_rect(canvas, r, CARD_ON if on else CARD,
-                    edge=GLOW if on else EDGE)
-        (lw, _), _ = cv2.getTextSize(label, FONT, 0.50, 1)
-        cv2.putText(canvas, label, (r.cx - lw // 2, r.cy - 2), FONT, 0.50,
-                    TEXT if on else DIM, 1, cv2.LINE_AA)
-        (sw2, _), _ = cv2.getTextSize(sub, FONT, 0.34, 1)
-        cv2.putText(canvas, sub, (r.cx - sw2 // 2, r.cy + 20), FONT, 0.34,
-                    DIM if on else FAINT, 1, cv2.LINE_AA)
-    if "back" in zones:
-        r = zones["back"]
-        _round_rect(canvas, r, CARD, edge=EDGE)
-        _text_mid(canvas, "back", r, 0.44, DIM)
+        kit.text(canvas, str(count), r.x, r.y - 6, 36, LOOK.text, "bold", "ls")
+        nw_, _ = kit.measure(str(count), 36, "bold")
+        kit.text(canvas, "pieces", r.x + nw_ + 8, r.y - 6, 16, LOOK.dim,
+                 "regular", "ls")
+        kit.text(canvas, name, r.x1, r.y - 6, 16, LOOK.accent, "semi", "rs")
+        kit.slider(canvas, r, LOOK, idx, 0, max(1, len(options) - 1))
+        kit.text(canvas, detail, r.x, r.y1 + 8, 14, LOOK.faint)
+    ex, ey = lay["edges"]
+    kit.section_label(canvas, ex, ey, LOOK, "edges")
+    for key, label, sub, glyph in (("square", "straight", "plain squares",
+                                    "grid"),
+                                   ("interlock", "interlocking",
+                                    "tabs that hook", "puzzle")):
+        if key in zones:
+            kit.choice_tile(canvas, zones[key], LOOK, label, style == key, sub,
+                            glyph)
     if "start" in zones:
-        r = zones["start"]
-        _round_rect(canvas, r, CARD_ON, edge=GLOW)
-        _text_mid(canvas, "start", r, 0.54, (232, 240, 242))
-def _progress(canvas: np.ndarray, board: Board, w: int, h: int) -> None:
-    bw = 210
-    x0 = w - bw - 26
-    y = 30
-    frac = board.done / max(1, board.total)
-    cv2.line(canvas, (x0, y), (x0 + bw, y), (64, 59, 54), 4, cv2.LINE_AA)
-    if frac > 0:
-        cv2.line(canvas, (x0, y), (x0 + int(bw * frac), y),
-                 (150, 176, 184), 4, cv2.LINE_AA)
+        kit.big_button(canvas, zones["start"], LOOK, "start")
+def done_layout(w: int, h: int) -> dict:
+    cw = min(w - 48, 420)
+    ch = 28 + 40 + 30 + 24 + 58 + 10 + 58 + 22
+    x, y = (w - cw) // 2, (h - ch) // 2
+    return {"card": Rect(x, y, cw, ch),
+            "again": Rect(x + 22, y + 122, cw - 44, 58),
+            "back": Rect(x + 22, y + 190, cw - 44, 58)}
 def draw_done(canvas: np.ndarray, alpha: float, zones: Zones) -> None:
     h, w = canvas.shape[:2]
-    canvas[:] = (canvas.astype(np.float32) * (1 - alpha * 0.42)).astype(
-        np.uint8)
-    c = int(140 * alpha) + 90
-    (tw, th), _ = cv2.getTextSize("done", FONT, 0.9, 1)
-    cv2.putText(canvas, "done", ((w - tw) // 2, h // 2 - 34),
-                FONT, 0.9, (c, c, c), 1, cv2.LINE_AA)
-    if alpha > 0.55:
-        for key, label in (("again", "again"), ("back", "pictures")):
-            if key not in zones:
-                continue
-            r = zones[key]
-            _round_rect(canvas, r, CARD, edge=EDGE)
-            _text_mid(canvas, label, r, 0.48, TEXT)
+    kit.shade(canvas, 0.42 * alpha)
+    if alpha < 0.55:
+        return
+    c = done_layout(w, h)["card"]
+    kit.card(canvas, c, LOOK)
+    kit.text(canvas, "all done", c.cx, c.y + 48, 30, LOOK.text, "bold", "mm")
+    kit.text(canvas, "every piece is home", c.cx, c.y + 84, 15, LOOK.faint,
+             "regular", "mm")
+    if "again" in zones:
+        kit.big_button(canvas, zones["again"], LOOK, "again")
+    if "back" in zones:
+        kit.big_button(canvas, zones["back"], LOOK, "pictures", primary=False)
 PIECE_WORDS = (
     (9, "gentle", "a few big pieces"),
     (25, "easy", "room to see the picture"),
@@ -363,86 +352,93 @@ def piece_shape(count: int) -> tuple[str, str]:
         if count <= top:
             return name, detail
     return PIECE_WORDS[-1][1], PIECE_WORDS[-1][2]
+def _tile(canvas, r: Rect, img: np.ndarray, label: str, on: bool) -> None:
+    th, tw = img.shape[:2]
+    mask = kit._mask(r.w, r.h, 18)
+    roi = canvas[r.y:r.y + r.h, r.x:r.x + r.w]
+    a = (mask.astype(np.float32) / 255.0)[..., None]
+    pic = img[:r.h, :r.w]
+    if pic.shape[:2] != (r.h, r.w):
+        pic = cv2.resize(img, (r.w, r.h), interpolation=cv2.INTER_AREA)
+    canvas[r.y:r.y + r.h, r.x:r.x + r.w] = (pic * a + roi * (1 - a)).astype(
+        np.uint8)
+    band = min(52, r.h // 2)
+    sub = canvas[r.y1 - band:r.y1, r.x:r.x1]
+    kit.fade_band(sub, 0, band, 0.55, down=False)
+    canvas[r.y1 - band:r.y1, r.x:r.x1] = np.where(
+        mask[r.h - band:, :, None] > 0, sub,
+        canvas[r.y1 - band:r.y1, r.x:r.x1])
+    kit.text(canvas, label, r.x + 14, r.y1 - 18, 16, LOOK.text, "semi", "lm")
+    if on:
+        kit.rrect_edge(canvas, r, 18, LOOK.accent, 3)
 def draw_menu(canvas: np.ndarray, thumbs: dict, names: list[str],
               pick: int, sizes: list[int], size_pick: int,
               style: str, zones: Zones, sound: str = "",
               options: list[int] | None = None) -> None:
-    cv2.rectangle(canvas, (0, 0), (canvas.shape[1], canvas.shape[0]), BG, -1)
+    key = (canvas.shape, pick, tuple(names),
+           tuple(id(thumbs.get(n)) for n in names),
+           tuple((k, r.x, r.y, r.w, r.h) for k, r in zones.items.items()))
+    hit = _menu_cache.get("menu")
+    if hit is not None and hit[0] == key:
+        canvas[:] = hit[1]
+        return
+    _paint_menu(canvas, thumbs, names, pick, zones)
+    _menu_cache["menu"] = (key, canvas.copy())
+_menu_cache: dict = {}
+def _paint_menu(canvas, thumbs: dict, names: list[str], pick: int,
+                zones: Zones) -> None:
+    backdrop(canvas)
     h, w = canvas.shape[:2]
-    (tw0, _), _ = cv2.getTextSize("jigsaw", FONT, 0.86, 1)
-    cv2.putText(canvas, "jigsaw", ((w - tw0) // 2, 52), FONT, 0.86, TEXT, 1,
-                cv2.LINE_AA)
-    (tw1, _), _ = cv2.getTextSize("pick a picture", FONT, 0.44, 1)
-    cv2.putText(canvas, "pick a picture", ((w - tw1) // 2, 78), FONT, 0.44,
-                FAINT, 1, cv2.LINE_AA)
+    kit.text(canvas, "jigsaw", w // 2, 18, 34, LOOK.text, "bold", "mt")
+    kit.text(canvas, "pick a picture", w // 2, 64, 16, LOOK.faint, "regular",
+             "mt")
     for i, n in enumerate(names):
         key = f"pic:{i}"
         if key not in zones:
             continue
         r = zones[key]
         t = thumbs.get(n)
-        if t is not None:
-            th_, tw_ = t.shape[:2]
-            canvas[r.y:r.y + th_, r.x:r.x + tw_] = t
-        if i == pick:
-            cv2.rectangle(canvas, (r.x - 2, r.y - 2), (r.x1 + 1, r.y1 + 1),
-                          GLOW, 2, cv2.LINE_AA)
-        else:
-            cv2.rectangle(canvas, (r.x - 1, r.y - 1), (r.x1, r.y1),
-                          FRAME, 1, cv2.LINE_AA)
+        if t is None:
+            kit.rrect(canvas, r, 18, LOOK.surface)
+            continue
+        _tile(canvas, r, t, n, i == pick)
     if "own" in zones:
         r = zones["own"]
-        _round_rect(canvas, r, CARD, edge=EDGE)
-        _text_mid(canvas, "your picture", r, 0.44, TEXT)
+        kit.rrect(canvas, r, 18, LOOK.surface)
+        kit.rrect_edge(canvas, r, 18, LOOK.line)
+        kit.circle(canvas, r.cx, r.cy - 22, 24, LOOK.accent)
+        kit.icon(canvas, "photo", r.cx, r.cy - 22, 22, LOOK.on_accent)
+        kit.text(canvas, "your photo", r.cx, r.cy + 18, 16, LOOK.text, "semi",
+                 "mm")
+        kit.text(canvas, "use a picture from this computer", r.cx, r.cy + 40,
+                 13, LOOK.faint, "regular", "mm")
     if "settings" in zones:
-        r = zones["settings"]
-        _round_rect(canvas, r, CARD, edge=EDGE)
-        _text_mid(canvas, "settings", r, 0.42, DIM)
+        kit.big_button(canvas, zones["settings"], LOOK, "settings",
+                       primary=False)
     if "start" in zones:
-        r = zones["start"]
-        _round_rect(canvas, r, CARD_ON, edge=GLOW)
-        _text_mid(canvas, "start", r, 0.52, (232, 240, 242))
-SLIDER_PAD = 22
-PANEL = (56, 51, 47)
+        kit.big_button(canvas, zones["start"], LOOK, "start")
 def slider_value(rect: Rect, x: int, lo: int = 0, hi: int = 100) -> int:
-    inner = max(1, rect.w - 2 * SLIDER_PAD)
-    f = (float(x) - (rect.x + SLIDER_PAD)) / inner
-    return int(round(lo + (hi - lo) * float(np.clip(f, 0.0, 1.0))))
-def slider_knob(rect: Rect, value: int, lo: int = 0, hi: int = 100) -> int:
-    inner = max(1, rect.w - 2 * SLIDER_PAD)
-    f = (float(value) - lo) / max(1, hi - lo)
-    return int(rect.x + SLIDER_PAD + inner * float(np.clip(f, 0.0, 1.0)))
+    return kit.slider_pick(rect, x, lo, hi)
+def settings_layout(w: int, h: int) -> dict:
+    cw = min(w - 48, 460)
+    ch = 26 + 40 + 24 + 60 + 24 + 58 + 22
+    x, y = (w - cw) // 2, (h - ch) // 2
+    return {"panel": Rect(x, y, cw, ch),
+            "volume": Rect(x + 22, y + 90, cw - 44, 60),
+            "close": Rect(x + 22, y + ch - 22 - 58, cw - 44, 58)}
 def draw_settings(canvas: np.ndarray, zones: Zones, volume: int,
                   muted: bool) -> None:
-    h, w = canvas.shape[:2]
-    cv2.convertScaleAbs(canvas, dst=canvas, alpha=0.45, beta=0.0)
-    if "panel" in zones:
-        _round_rect(canvas, zones["panel"], PANEL, rad=18, edge=EDGE)
-    (tw, _), _ = cv2.getTextSize("settings", FONT, 0.68, 1)
-    cv2.putText(canvas, "settings", ((w - tw) // 2, int(h * 0.30)), FONT,
-                0.68, TEXT, 1, cv2.LINE_AA)
-    if "volume" in zones:
-        r = zones["volume"]
-        y = r.cy
-        x0, x1 = r.x + SLIDER_PAD, r.x1 - SLIDER_PAD
-        cv2.line(canvas, (x0, y), (x1, y), (78, 72, 66), 5, cv2.LINE_AA)
-        kx = slider_knob(r, volume)
-        if kx > x0:
-            cv2.line(canvas, (x0, y), (kx, y), FAINT if muted else GLOW, 5,
-                     cv2.LINE_AA)
-        cv2.circle(canvas, (kx, y), 13, BG, -1, cv2.LINE_AA)
-        cv2.circle(canvas, (kx, y), 11, FAINT if muted else GLOW, -1,
-                   cv2.LINE_AA)
-        cv2.putText(canvas, "volume", (x0, y - 30), FONT, 0.44, DIM, 1,
-                    cv2.LINE_AA)
-        txt = "off" if muted else str(volume)
-        (tw2, _), _ = cv2.getTextSize(txt, FONT, 0.46, 1)
-        cv2.putText(canvas, txt, (x1 - tw2, y - 30), FONT, 0.46,
-                    DIM if muted else TEXT, 1, cv2.LINE_AA)
-    if "close" in zones:
-        r = zones["close"]
-        _round_rect(canvas, r, CARD_ON, edge=GLOW)
-        _text_mid(canvas, "done", r, 0.5, TEXT)
+    kit.shade(canvas, 0.55)
+    p = zones["panel"]
+    kit.card(canvas, p, LOOK)
+    kit.text(canvas, "settings", p.cx, p.y + 46, 26, LOOK.text, "bold", "mm")
+    v = zones["volume"]
+    kit.text(canvas, "volume", v.x, v.y, 15, LOOK.dim)
+    kit.text(canvas, "off" if muted else str(volume), v.x1, v.y, 15,
+             LOOK.dim if muted else LOOK.text, "semi", "rt")
+    kit.slider(canvas, Rect(v.x, v.y + 22, v.w, v.h - 22), LOOK,
+               0 if muted else volume, 0, 100)
+    kit.big_button(canvas, zones["close"], LOOK, "done")
 def make_thumb(image: np.ndarray, w: int, h: int) -> np.ndarray:
     ih, iw = image.shape[:2]
     s = max(w / iw, h / ih)

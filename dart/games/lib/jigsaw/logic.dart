@@ -1,8 +1,5 @@
 import 'dart:math' as math;
 
-import '../core/paint.dart';
-import '../core/synth.dart';
-import '../core/zones.dart';
 import 'art.dart';
 import 'board.dart';
 import 'fx.dart';
@@ -15,9 +12,11 @@ const String pageSetup = 'setup';
 const String pageGame = 'game';
 
 const List<int> sizeSteps = <int>[3, 4, 5, 6, 7, 8, 10];
-const double trayFrac = 0.30;
 const double doneFade = 1.6;
-const double minPiecePx = 52.0;
+const double minPieceDp = 40.0;
+const double topBarDp = 72.0;
+const double marginDp = 16.0;
+const double gapDp = 14.0;
 
 const List<List<Object>> pieceWords = <List<Object>>[
   <Object>[9, 'gentle', 'a few big pieces'],
@@ -54,34 +53,36 @@ Raster defaultArtSource(String name, int w, int h) {
 }
 
 class Layout {
-  const Layout(this.tray, this.areaW, this.areaH);
-  final Tray tray;
+  const Layout(this.areaX, this.areaY, this.areaW, this.areaH, this.tray);
+  final int areaX;
+  final int areaY;
   final int areaW;
   final int areaH;
+  final Tray tray;
 }
 
 class JigsawLogic {
   JigsawLogic({
-    int width = 1280,
-    int height = 860,
+    int width = 1080,
+    int height = 2000,
+    this.scale = 2.6,
     this.style = styleInterlock,
     this.seed,
     ArtSource? artSource,
-  })  : w = width,
-        h = height,
-        _art = artSource ?? defaultArtSource {
-    menuZones();
-  }
+  }) : w = width,
+       h = height,
+       _art = artSource ?? defaultArtSource;
 
   int w;
   int h;
+  double scale;
   String style;
   final int? seed;
   final ArtSource _art;
 
   final List<String> names = List<String>.from(artNames);
   int pick = 0;
-  int sizePick = 2;
+  int sizePick = 1;
   String page = pagePick;
   String title = '';
 
@@ -89,165 +90,111 @@ class JigsawLogic {
   Raster? image;
   Raster? custom;
 
-  final Zones zones = Zones();
   final Effects fx = Effects(seed: 7);
-  final Map<String, Raster> thumbs = <String, Raster>{};
   final Map<String, Raster> artCache = <String, Raster>{};
 
   bool paused = false;
-  bool settings = false;
-  bool sliding = false;
   bool dragging = false;
   double doneAt = 0.0;
-  int volume = volDefault;
+  double now = 0.0;
 
-  double? pressX;
-  double? pressY;
-  String? pressKey;
+  void Function()? onStart;
+  void Function(double frac, double pan)? onPlaceSound;
+  void Function()? onDoneSound;
+  Future<Raster?> Function()? onPickOwn;
+  void Function()? onChange;
 
-  void resize(int width, int height) {
-    if (width == w && height == h) return;
+  double view = 1.0;
+  int _fitW = 0;
+  int _fitH = 0;
+
+  void resize(int width, int height, {double? dpr}) {
     w = width;
     h = height;
-    rebuildZones();
+    if (dpr != null) scale = dpr;
+    if (board != null && image != null && (w != _fitW || h != _fitH)) {
+      refit();
+    }
   }
 
-  Layout layout() {
-    final int trayH = (h * trayFrac).toInt();
-    final int areaH = h - trayH - 76;
-    final int areaW = w - 80;
-    return Layout(Tray(0, h - trayH, w, trayH), areaW, areaH);
+  void refit() {
+    final Board? b = board;
+    final Raster? img = image;
+    if (b == null || img == null) return;
+    double f = 1.0;
+    Layout l = layoutFor(w, h, scale);
+    for (int i = 0; i < 120 && (l.areaW < img.w || l.areaH < img.h); i++) {
+      f *= 1.03;
+      l = layoutFor((w * f).round(), (h * f).round(), scale * f);
+    }
+    final int cell = math.max(img.w ~/ b.cut.cols, img.h ~/ b.cut.rows);
+    final int padded = (cell * 1.5).round();
+    board = b.moved(
+      l.areaX + (l.areaW - img.w) ~/ 2,
+      l.areaY + (l.areaH - img.h) ~/ 2,
+      l.tray,
+      fitTrayScale(l.tray, b.total, padded, padded),
+      seed: seed,
+    );
+    view = 1.0 / f;
+    _fitW = w;
+    _fitH = h;
+  }
+
+  Layout layout() => layoutFor(w, h, scale);
+
+  Layout layoutFor(int w, int h, double scale) {
+    final int m = (marginDp * scale).round();
+    final int top = (topBarDp * scale).round();
+    final int gap = (gapDp * scale).round();
+    if (h >= w) {
+      final int aw = w - 2 * m;
+      final int ah = math.min(((h - top) * 0.52).round(), (aw * 1.25).round());
+      final int ty = top + ah + gap;
+      return Layout(m, top, aw, ah, Tray(0, ty, w, math.max(1, h - ty - m)));
+    }
+    final int ah = h - top - m;
+    final int aw = math.min((w * 0.58).round() - 2 * m, (ah * 1.4).round());
+    final int tx = m + aw + gap;
+    return Layout(m, top, aw, ah, Tray(tx, top, math.max(1, w - tx), ah));
   }
 
   List<int> sizeOptions() {
     final Layout l = layout();
+    final double minPx = minPieceDp * scale;
     final List<int> out = <int>[];
     for (final int s in sizeSteps) {
-      if (math.min(l.areaW / s, l.areaH / s) >= minPiecePx) out.add(s);
+      if (math.min(l.areaW / s, l.areaH / s) >= minPx) out.add(s);
     }
     return out.isEmpty ? <int>[sizeSteps.first] : out;
   }
 
-  int get side => sizeSteps[sizePick];
-
-  void menuZones() {
-    zones.clear();
-    const int cols = 3;
-    const int rows = 3;
-    const int pad = 20;
-    const int bh = 58;
-    const int top = 96;
-    const int foot = bh + 34;
-    final int roomH = h - top - foot - 24;
-    final int roomW = w - 60;
-    int ch = (roomH - pad * (rows - 1)) ~/ rows;
-    int cw = (ch / 0.62).toInt();
-    if (cw * cols + pad * (cols - 1) > roomW) {
-      cw = (roomW - pad * (cols - 1)) ~/ cols;
-      ch = (cw * 0.62).toInt();
-    }
-    final int gw = cw * cols + pad * (cols - 1);
-    final int gh = ch * rows + pad * (rows - 1);
-    final int x0 = (w - gw) ~/ 2;
-
-    final int n = math.min(names.length, cols * rows - 1);
-    for (int i = 0; i < n; i++) {
-      final int r = i ~/ cols;
-      final int c = i % cols;
-      zones.add(
-        'pic:$i',
-        Zone((x0 + c * (cw + pad)).toDouble(),
-            (top + r * (ch + pad)).toDouble(), cw.toDouble(),
-            ch.toDouble()),
-      );
-    }
-    final int r = n ~/ cols;
-    final int c = n % cols;
-    zones.add(
-      'own',
-      Zone((x0 + c * (cw + pad)).toDouble(),
-          (top + r * (ch + pad)).toDouble(), cw.toDouble(),
-          ch.toDouble()),
-    );
-
-    final int y = top + gh + 24;
-    const int bw = 190;
-    const int gap = 20;
-    final int sx = (w - (bw * 2 + gap)) ~/ 2;
-    zones.add('settings',
-        Zone(sx.toDouble(), y.toDouble(), bw.toDouble(), bh.toDouble()));
-    zones.add(
-        'start',
-        Zone((sx + bw + gap).toDouble(), y.toDouble(), bw.toDouble(),
-            bh.toDouble()));
+  int get side {
+    final List<int> opts = sizeOptions();
+    final int want = sizeSteps[sizePick.clamp(0, sizeSteps.length - 1)];
+    if (opts.contains(want)) return want;
+    return want > opts.last ? opts.last : opts.first;
   }
 
-  void setupZones() {
-    zones.clear();
-    final List<int> avail = sizeOptions();
-    if (sizePick >= sizeSteps.length || !avail.contains(side)) {
-      sizePick = sizeSteps.indexOf(avail.last);
-    }
-    final double sw = math.min(460.0, w - 140.0);
-    final double y = (h * 0.44).floorToDouble();
-    zones.add('pieces', Zone((w - sw) / 2, y, sw, 56));
-    const double bw = 180;
-    const double bh = 56;
-    const double gap = 20;
-    final double x0 = (w - (bw * 2 + gap)) / 2;
-    zones.add('square', Zone(x0, y + 128, bw, bh));
-    zones.add('interlock', Zone(x0 + bw + gap, y + 128, bw, bh));
-    zones.add('start', Zone((w - 220) / 2, y + 206, 220, 62));
-    zones.add('back', const Zone(26, 26, 140, 50));
+  set side(int s) {
+    final int i = sizeSteps.indexOf(s);
+    if (i != -1) sizePick = i;
   }
 
-  void gameZones() {
-    zones.clear();
-    zones.add('stop', stopZone(w.toDouble(), h.toDouble()));
+  void choosePicture(int i) {
+    pick = i.clamp(0, names.length - 1);
+    custom = null;
+    toSetup();
   }
 
-  void pauseZones() {
-    zones.clear();
-    final PauseLayout p = PauseLayout(w.toDouble(), h.toDouble());
-    zones.add('panel', p.panel);
-    zones.add('volume', p.volume);
-    zones.add('resume', p.topLeft);
-    zones.add('again', p.topRight);
-    zones.add('shuffle', p.bottomLeft);
-    zones.add('home', p.bottomRight);
-  }
-
-  void doneZones() {
-    zones.clear();
-    zones.add('again', Zone(w / 2 - 200, h / 2 + 16, 180, 54));
-    zones.add('back', Zone(w / 2 + 20, h / 2 + 16, 180, 54));
-  }
-
-  void settingsZones() {
-    zones.clear();
-    final double pw = math.min(520.0, w - 80.0);
-    const double ph = 260;
-    final double px = (w - pw) / 2;
-    final double py = (h - ph) / 2;
-    zones.add('panel', Zone(px, py, pw, ph));
-    zones.add('volume', Zone(px + 30, py + 112, pw - 60, 56));
-    zones.add('close', Zone(w / 2 - 85, py + ph - 76, 170, 54));
-  }
-
-  void rebuildZones() {
-    if (settings) {
-      settingsZones();
-    } else if (paused) {
-      pauseZones();
-    } else if (page == pagePick) {
-      menuZones();
-    } else if (page == pageSetup) {
-      setupZones();
-    } else if (solvedView()) {
-      doneZones();
-    } else {
-      gameZones();
-    }
+  Future<void> chooseOwn() async {
+    final Future<Raster?> Function()? f = onPickOwn;
+    if (f == null) return;
+    final Raster? r = await f();
+    if (r == null) return;
+    custom = r;
+    toSetup();
+    onChange?.call();
   }
 
   Raster artAt(String name, int aw, int ah) {
@@ -279,32 +226,58 @@ class JigsawLogic {
 
   Raster fitForCut(Raster src) {
     final Layout l = layout();
-    return snapToGrid(fitRaster(src, l.areaW, l.areaH), side, side);
+    return snapToGrid(coverRaster(src, l.areaW, l.areaH), side, side);
+  }
+
+  double trayScaleFor(Raster img, int n) {
+    final Layout l = layout();
+    final int cell = math.max(img.w ~/ n, img.h ~/ n);
+    final int padded = (cell * 1.5).round();
+    return fitTrayScale(l.tray, n * n, padded, padded);
+  }
+
+  int originX(Raster img) {
+    final Layout l = layout();
+    return l.areaX + (l.areaW - img.w) ~/ 2;
+  }
+
+  int originY(Raster img) {
+    final Layout l = layout();
+    return l.areaY + (l.areaH - img.h) ~/ 2;
   }
 
   void startWith(Raster img, Board made) {
     image = img;
     board = made;
+    view = 1.0;
+    _fitW = w;
+    _fitH = h;
     doneAt = 0.0;
     paused = false;
-    sliding = false;
     fx.clear();
     page = pageGame;
-    gameZones();
   }
 
   void start() {
     final Raster img = fitForCut(sourceImage());
+    final int n = side;
     startWith(
       img,
-      buildBoard(img, side, side, (w - img.w) ~/ 2, 52, layout().tray,
-          style: style, seed: seed),
+      buildBoard(
+        img,
+        n,
+        n,
+        originX(img),
+        originY(img),
+        layout().tray,
+        style: style,
+        seed: seed,
+        trayScale: trayScaleFor(img, n),
+      ),
     );
   }
 
-  void Function()? onStart;
-
-  void _requestStart() {
+  void again() {
     final void Function()? f = onStart;
     if (f != null) {
       f();
@@ -319,10 +292,8 @@ class JigsawLogic {
     custom = null;
     doneAt = 0.0;
     paused = false;
-    sliding = false;
     page = pagePick;
     fx.clear();
-    menuZones();
   }
 
   void toSetup() {
@@ -330,255 +301,72 @@ class JigsawLogic {
     image = null;
     doneAt = 0.0;
     paused = false;
-    sliding = false;
     page = pageSetup;
     fx.clear();
-    setupZones();
   }
 
   void openPause() {
     final Board? b = board;
     if (paused || b == null || b.solved) return;
     paused = true;
-    sliding = false;
-    pauseZones();
+    dragging = false;
+    b.held = null;
   }
 
   void closePause() {
     paused = false;
-    sliding = false;
-    gameZones();
   }
 
-  void openSettings() {
-    if (settings) return;
-    settings = true;
-    sliding = false;
-    settingsZones();
+  void shuffle() {
+    board?.reshuffle(seed: seed);
+    paused = false;
   }
 
-  void closeSettings() {
-    settings = false;
-    sliding = false;
-    rebuildZones();
-  }
-
-  bool solvedView() =>
-      board != null && board!.solved && doneAt > 0.0;
-
-  void setSize(double x) {
-    final Zone? r = zones['pieces'];
-    if (r == null) return;
-    final List<int> opts = sizeOptions();
-    final int i = sliderValue(r, x, lo: 0, hi: opts.length - 1);
-    sizePick = sizeSteps.indexOf(opts[i]);
-  }
-
-  void setVolume(double x) {
-    final Zone? r = zones['volume'];
-    if (r == null) return;
-    volume = sliderValue(r, x, lo: volMin, hi: volMax);
-    onVolume?.call(volume);
-  }
-
-  void setVolumeValue(int v) {
-    volume = v.clamp(volMin, volMax);
-    onVolume?.call(volume);
-  }
-
-  set side(int s) {
-    final int idx = sizeSteps.indexOf(s);
-    if (idx != -1) sizePick = idx;
-  }
-
-  void Function(int v)? onVolume;
-  void Function(double frac, double pan)? onPlaceSound;
-  void Function()? onDoneSound;
-  Future<Raster?> Function()? onPickOwn;
-
-  String get soundName => volume <= volMin ? 'sound off' : 'sound $volume';
-
-  void tapMenu(String key) {
-    if (key.startsWith('pic:')) {
-      pick = int.parse(key.split(':')[1]);
-      custom = null;
-      toSetup();
-    } else if (key == 'settings') {
-      openSettings();
-    } else if (key == 'start') {
-      custom = null;
-      toSetup();
-    } else if (key == 'own') {
-      openOwn();
-    }
-  }
-
-  void openOwn() {
-    final Future<Raster?> Function()? f = onPickOwn;
-    if (f == null) return;
-    f().then((Raster? r) {
-      if (r == null) return;
-      custom = r;
-      toSetup();
-      onChange?.call();
-    });
-  }
-
-  void Function()? onChange;
-
-  void tapSetup(String key) {
-    if (key == 'square') {
-      style = styleSquare;
-    } else if (key == 'interlock') {
-      style = styleInterlock;
-    } else if (key == 'start') {
-      _requestStart();
-    } else if (key == 'back') {
-      toMenu();
-    }
-  }
-
-  void tapPause(String key) {
-    if (key == 'resume') {
-      closePause();
-    } else if (key == 'again') {
-      _requestStart();
-    } else if (key == 'shuffle') {
-      board?.reshuffle(seed: seed);
-      closePause();
-    } else if (key == 'home') {
-      toMenu();
-    }
-  }
-
-  void tapGame(String key) {
-    if (key == 'stop') openPause();
-  }
-
-  void tapDone(String key) {
-    if (key == 'again') {
-      _requestStart();
-    } else if (key == 'back') {
-      toMenu();
-    }
-  }
+  bool solvedView() => board != null && board!.solved && doneAt > 0.0;
 
   void pointerDown(double x, double y) {
-    pressX = x;
-    pressY = y;
-    pressKey = zones.at(x, y);
     dragging = false;
-
-    if (settings) {
-      if (pressKey == 'volume') {
-        sliding = true;
-        setVolume(x);
-      }
-      return;
-    }
-    if (page == pageSetup && pressKey == 'pieces') {
-      sliding = true;
-      setSize(x);
-      return;
-    }
-    if (paused) {
-      if (pressKey == 'volume') {
-        sliding = true;
-        setVolume(x);
-      }
-      return;
-    }
     final Board? b = board;
-    if (b != null && !b.solved && pressKey == null) {
-      dragging = b.pick(x, y);
-      if (dragging) fx.lift(x, y);
-    }
+    if (paused || b == null || b.solved) return;
+    dragging = b.pick(x, y);
+    if (dragging) fx.lift(x, y);
   }
 
   void pointerMove(double x, double y) {
-    if (sliding) {
-      if (settings || paused) {
-        setVolume(x);
-      } else if (page == pageSetup) {
-        setSize(x);
-      }
-      return;
-    }
     if (dragging) board?.drag(x, y);
   }
 
   void pointerUp(double x, double y) {
-    if (sliding) {
-      if (settings || paused) {
-        setVolume(x);
-      } else if (page == pageSetup) {
-        setSize(x);
+    if (!dragging) return;
+    dragging = false;
+    final Board? b = board;
+    if (b == null) return;
+    final int? h0 = b.held;
+    final Piece? held = h0 == null ? null : b.pieces[h0];
+    if (b.drop(now: now)) {
+      final double frac = b.done / math.max(1, b.total);
+      double pan = 0.0;
+      if (held != null) {
+        final double cx = held.x + held.w * 0.5;
+        final double cy = held.y + held.h * 0.5;
+        final double rad = math.min(b.cut.cellW, b.cut.cellH) * 0.5;
+        fx.place(cx, cy, rad, strength: 0.8 + frac * 0.5);
+        pan = ((cx / math.max(1, w)) * 2.0 - 1.0).clamp(-1.0, 1.0);
       }
-      sliding = false;
-      pressX = null;
-      pressY = null;
-      pressKey = null;
-      return;
+      onPlaceSound?.call(frac, pan * 0.6);
+    } else if (held != null) {
+      held.x = held.x.clamp(0, math.max(0, w - held.shownW.round()));
+      held.y = held.y.clamp(0, math.max(0, h - held.shownH.round()));
     }
-
-    if (dragging) {
-      final Board? b = board;
-      if (b != null) {
-        final int? h0 = b.held;
-        final Piece? held = h0 == null ? null : b.pieces[h0];
-        if (b.drop()) {
-          final double frac = b.done / math.max(1, b.total);
-          double pan = 0.0;
-          if (held != null) {
-            final double cx = held.x + held.w * 0.5;
-            final double cy = held.y + held.h * 0.5;
-            final double rad =
-                math.min(b.cut.cellW, b.cut.cellH) * 0.5;
-            fx.place(cx, cy, rad, strength: 0.8 + frac * 0.5);
-            pan = ((cx / math.max(1, w)) * 2.0 - 1.0).clamp(-1.0, 1.0);
-          }
-          onPlaceSound?.call(frac, pan * 0.6);
-        }
-      }
-      dragging = false;
-      pressX = null;
-      pressY = null;
-      pressKey = null;
-      return;
-    }
-
-    final double? px = pressX;
-    final double? py = pressY;
-    if (px == null || py == null) return;
-    final double moved = (x - px).abs() + (y - py).abs();
-    final String? key = zones.at(x, y);
-    if (moved <= tapSlop && key != null && key == pressKey) {
-      if (settings) {
-        if (key == 'close') closeSettings();
-      } else if (paused) {
-        if (key != 'panel') tapPause(key);
-      } else if (page == pagePick) {
-        tapMenu(key);
-      } else if (page == pageSetup) {
-        tapSetup(key);
-      } else if (solvedView()) {
-        tapDone(key);
-      } else {
-        tapGame(key);
-      }
-    }
-    pressX = null;
-    pressY = null;
-    pressKey = null;
   }
 
-  void step(double now, double dt) {
+  void step(double t, double dt) {
+    now = t;
     fx.step(dt.clamp(0.0, 0.05));
     final Board? b = board;
     if (b == null || !b.solved || page != pageGame) return;
     if (doneAt == 0.0) {
-      doneAt = now;
-      doneZones();
+      doneAt = t;
       fx.finish(w, h);
       onDoneSound?.call();
     }
