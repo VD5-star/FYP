@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -11,13 +12,15 @@ import '../../reach/mlkit_pose.dart' show formatOf, rotationOf;
 import '../../reach/view.dart' show turnFor;
 
 const String emotionModel = 'assets/models/emotion.onnx';
+const String emotionHead = 'assets/models/face_head.json';
 
 class FaceWatch {
   FaceWatch._();
 
   static final FaceWatch instance = FaceWatch._();
 
-  final FaceReader reader = FaceReader();
+  final FaceReader reader = FaceReader(neutralWeight: 1);
+  Head? _head;
   CameraController? _camera;
   CameraDescription? _desc;
   FaceDetector? _detector;
@@ -38,7 +41,10 @@ class FaceWatch {
     try {
       final List<CameraDescription> all = await availableCameras();
       final List<CameraDescription> front = all
-          .where((CameraDescription c) => c.lensDirection == CameraLensDirection.front)
+          .where(
+            (CameraDescription c) =>
+                c.lensDirection == CameraLensDirection.front,
+          )
           .toList();
       if (front.isEmpty) return;
       await _load();
@@ -50,7 +56,9 @@ class FaceWatch {
         ResolutionPreset.medium,
         fps: 15,
         enableAudio: false,
-        imageFormatGroup: Platform.isIOS ? ImageFormatGroup.bgra8888 : ImageFormatGroup.nv21,
+        imageFormatGroup: Platform.isIOS
+            ? ImageFormatGroup.bgra8888
+            : ImageFormatGroup.nv21,
       );
       await c.initialize();
       _desc = front.first;
@@ -78,8 +86,15 @@ class FaceWatch {
     if (_session != null) return;
     OrtEnv.instance.init();
     final ByteData raw = await rootBundle.load(emotionModel);
-    _session = OrtSession.fromBuffer(raw.buffer.asUint8List(), OrtSessionOptions());
+    _session = OrtSession.fromBuffer(
+      raw.buffer.asUint8List(),
+      OrtSessionOptions(),
+    );
     _input = _session!.inputNames.first;
+    _head = Head.fromJson(
+      (jsonDecode(await rootBundle.loadString(emotionHead))
+          as Map<String, Object?>),
+    );
   }
 
   void _onImage(CameraImage image) {
@@ -115,7 +130,9 @@ class FaceWatch {
       ),
     );
     if (faces.isEmpty) return;
-    faces.sort((Face a, Face b) => b.boundingBox.width.compareTo(a.boundingBox.width));
+    faces.sort(
+      (Face a, Face b) => b.boundingBox.width.compareTo(a.boundingBox.width),
+    );
     final Face f = faces.first;
     final Float32List? x = faceTensor(
       image: image,
@@ -124,10 +141,12 @@ class FaceWatch {
       turn: turn,
     );
     if (x == null) return;
-    final OrtValueTensor t = OrtValueTensor.createTensorWithDataList(
-      x,
-      <int>[1, 3, imageSize, imageSize],
-    );
+    final OrtValueTensor t = OrtValueTensor.createTensorWithDataList(x, <int>[
+      1,
+      3,
+      imageSize,
+      imageSize,
+    ]);
     final OrtRunOptions ro = OrtRunOptions();
     final List<OrtValue?> out = s.run(ro, <String, OrtValue>{_input: t});
     final Object? v = out.first?.value;
@@ -140,8 +159,9 @@ class FaceWatch {
     final List<double> logits = <double>[
       for (final Object? n in v.first as List) (n as num).toDouble(),
     ];
+    final Head? h = _head;
     reader.add(
-      softmax(logits),
+      h == null ? softmax(logits) : h.apply(logits),
       at: now,
       faceSize: f.boundingBox.width,
       turn: f.headEulerAngleY ?? 0,
@@ -225,7 +245,8 @@ Float32List? faceTensor({
       final int o = j * imageSize + i;
       out[o] = ((r.clamp(0, 255) / 255) - imageMean[0]) / imageStd[0];
       out[area + o] = ((g.clamp(0, 255) / 255) - imageMean[1]) / imageStd[1];
-      out[2 * area + o] = ((b.clamp(0, 255) / 255) - imageMean[2]) / imageStd[2];
+      out[2 * area + o] =
+          ((b.clamp(0, 255) / 255) - imageMean[2]) / imageStd[2];
     }
   }
   return out;

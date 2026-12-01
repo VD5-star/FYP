@@ -45,6 +45,49 @@ Map<String, double> fromModel(List<double> probs) {
   return out;
 }
 
+class Head {
+  Head({
+    required this.mean,
+    required this.std,
+    required this.weights,
+    required this.bias,
+  });
+
+  factory Head.fromJson(Map<String, Object?> j) {
+    List<double> list(Object? v) => <double>[
+      for (final Object? n in v! as List) (n! as num).toDouble(),
+    ];
+    return Head(
+      mean: list(j['mean']),
+      std: list(j['std']),
+      weights: <List<double>>[for (final Object? r in j['w']! as List) list(r)],
+      bias: list(j['b']),
+    );
+  }
+
+  final List<double> mean;
+  final List<double> std;
+  final List<List<double>> weights;
+  final List<double> bias;
+
+  List<double> apply(List<double> logits) {
+    final List<double> x = <double>[
+      for (int i = 0; i < mean.length; i++) (logits[i] - mean[i]) / std[i],
+    ];
+    final List<double> z = <double>[
+      for (int k = 0; k < bias.length; k++)
+        bias[k] +
+            <double>[for (int i = 0; i < x.length; i++) weights[k][i] * x[i]]
+                .fold<double>(0, (double a, double b) => a + b),
+    ];
+    final List<double> p = softmax(z);
+    return <double>[
+      for (final String m in modelOrder)
+        m == 'contempt' ? 0 : p[emotions.indexOf(m)],
+    ];
+  }
+}
+
 class Shot {
   const Shot(this.at, this.probs, this.weight);
 

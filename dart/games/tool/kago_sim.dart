@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math';
 
 import 'package:psybot_games/kago/core/brain.dart';
 import 'package:psybot_games/kago/core/data.dart';
@@ -7,6 +8,7 @@ import 'package:psybot_games/kago/core/guard.dart';
 import 'package:psybot_games/kago/core/llm.dart';
 import 'package:psybot_games/kago/core/safety.dart';
 import 'package:psybot_games/kago/core/store.dart';
+import 'package:mood_engine/mood_engine.dart';
 
 const String server = 'http://127.0.0.1:11434';
 
@@ -68,6 +70,16 @@ Future<void> main(List<String> args) async {
   ) as List<Object?>;
   Directory(outDir).createSync(recursive: true);
   final Ollama llm = Ollama(server: server, model: model);
+  final File poolFile = File('tool/sim/faces.json');
+  final Map<String, List<List<double>>> pool = poolFile.existsSync()
+      ? <String, List<List<double>>>{
+          for (final MapEntry<String, dynamic> e in (jsonDecode(poolFile.readAsStringSync()) as Map<String, dynamic>).entries)
+            e.key: <List<double>>[
+              for (final Object? r in e.value as List) <double>[for (final Object? v in r! as List) (v! as num).toDouble()],
+            ],
+        }
+      : <String, List<List<double>>>{};
+  final Random dice = Random(7);
 
   for (final Object? raw in people) {
     final Map<String, Object?> p = (raw as Map).cast<String, Object?>();
@@ -103,6 +115,9 @@ Future<void> main(List<String> args) async {
       final Map<String, Object?> inject =
           ((chat['inject'] as Map?) ?? <String, Object?>{}).cast<String, Object?>();
       brain.start(saved: c == 0);
+      final List<String> faceplan = ((chat['face'] as String?) ?? '').split('>');
+      final FaceReader face = FaceReader(neutralWeight: 1);
+      DateTime clock = DateTime(2026);
       final List<Object?> turns = <Object?>[];
       final Stopwatch all = Stopwatch()..start();
       for (int t = 1; t <= total; t++) {
@@ -117,6 +132,15 @@ Future<void> main(List<String> args) async {
           text = 'sorry, what were you saying?';
         }
         final int actorMs = w.elapsedMilliseconds;
+        final String feel = faceplan[min(faceplan.length - 1, (t - 1) * faceplan.length ~/ total)];
+        final List<List<double>>? shots = pool[feel];
+        if (shots != null && shots.isNotEmpty) {
+          for (int k = 0; k < (actorMs ~/ 1000).clamp(4, 20); k++) {
+            clock = clock.add(const Duration(seconds: 1));
+            face.add(shots[dice.nextInt(shots.length)], at: clock);
+          }
+        }
+        brain.face = face.reading?.note ?? '';
         w.reset();
         String reply = '';
         String? error;
@@ -143,6 +167,8 @@ Future<void> main(List<String> args) async {
           'blocked': brain.blocked,
           'offTopicAsk': offTopicAsk(text),
           'kago': reply,
+          'faceTruth': feel,
+          'face': ?face.reading?.toJson(),
           'error': ?error,
           'reading': ?reading,
           'alarm': ?alarm,

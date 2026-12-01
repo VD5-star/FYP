@@ -106,6 +106,21 @@ void main() {
     expect(fromModel(shot('contempt'))['disgust'], greaterThan(0.8));
   });
 
+  test('a head maps logits to the seven emotions', () {
+    final Head h = Head(
+      mean: List<double>.filled(8, 0),
+      std: List<double>.filled(8, 1),
+      weights: <List<double>>[
+        for (int k = 0; k < 7; k++)
+          <double>[for (int i = 0; i < 8; i++) k == 2 && i == 6 ? 5 : 0],
+      ],
+      bias: List<double>.filled(7, 0),
+    );
+    final List<double> p = h.apply(<double>[0, 0, 0, 0, 0, 0, 3, 0]);
+    expect(p[modelOrder.indexOf('sad')], greaterThan(0.9));
+    expect(p[modelOrder.indexOf('contempt')], 0);
+  });
+
   test('softmax sums to one', () {
     final double s = softmax(<double>[1, 2, 3])
         .fold(0, (double a, double b) => a + b);

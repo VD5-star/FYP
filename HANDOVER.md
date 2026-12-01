@@ -847,3 +847,23 @@ intent with a method or a time) sends an automatic SMS to the first
   misses are a talking mouth read as surprise / anger / disgust; the 6 s
   window cut label flips from 4.6 to 0.6 per 10 frames and spurious
   non-neutral on talking heads from 57% to 37%.
+- Reader now: 30 s window, combined states (calm, happy, sad, anxious,
+  distressed, frustrated, upset, tense, flat, mixed) and a shift
+  (brightening / darkening / steady); `note` goes to Kago as a private line
+  that only shapes tone (prompt forbids mentioning a camera or face).
+- App: `kago/ui/face.dart` `FaceWatch` runs the front camera at 1 frame/s
+  in the chat (ML Kit face box + head turn, NV21/BGRA crop to 224, HSEmotion
+  ONNX on device, then `Head` and `FaceReader`); stops for games and when the
+  app is in the background. Assets: `assets/models/emotion.onnx`,
+  `assets/models/face_head.json`. Old Android plugins are compiled with SDK
+  35 from `android/build.gradle.kts`.
+- Prompt: friendlier voice; slang glossary to understand, never copy
+  (idk, ngl, fr, lah, penat, stress gila…); kms / unalive / sewerslide are
+  risk words.
+- Head training: acted RAVDESS (12 actors, open on Zenodo) alone made real
+  faces worse (59% → 25-39%). 1,276 real YouTube faces hand-labelled
+  (741 neutral, 178 happy, 122 sad, 40 fear, 39 anger, 23 surprise, 10
+  disgust, 122 unclear). Leave-one-video-out on real faces: raw model 47.6%
+  (balanced 41.5%); logit head on real + acted x0.1 balanced 58% (sad 19% →
+  48%, fear 0% → 100%, surprise 61% → 78%). Shipped as `face_head.json`
+  (8 → 7 logistic layer). Videos and features stay in `library/videos/`.
