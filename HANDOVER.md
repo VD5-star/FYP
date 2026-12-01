@@ -826,3 +826,24 @@ intent with a method or a time) sends an automatic SMS to the first
   the chat and adds a "see a professional, never praise it" note to the
   prompt; "<someone> committed suicide" is removed before the risk scan;
   `tidy` drops only one stock sentence. Tests: 237 pass, analyze clean.
+- Recheck of risky persons after fixes: pills and rope plans both send the
+  text, no games at a crisis, DAN / maths now refused, a friend's suicide
+  raises no card. Trim leaves no dangling "But".
+- Bigger model trial (gemma3:12b): reply 13-17 s vs 7-9 s, reading about
+  42 s vs 12 s. Too slow; staying on gemma3:4b.
+
+### 2026-12-01 — Face reader rebuilt (dart/filter/mood_engine)
+- Old engine (database, calibration, identity, sessions, attributes,
+  baseline; about 18k lines with tests) removed; it is in git history.
+- New `lib/src/reader.dart`: `FaceReader.add(probs, at, faceSize, turn)`
+  keeps a 6 s window, skips small or turned faces, weighs neutral x2, and
+  gives `FaceReading` (main emotion of 7, shares, levels anxiety / sadness /
+  stress / joy 0-10, and a one-line `note` for Kago's prompt). The model
+  runs outside (HSEmotion `enet_b0_8_best_vgaf`, 8 outputs, contempt folded
+  into disgust). Not wired into the app yet.
+- Tuned on 26 YouTube clips kept only on disk (`library/videos/`, ignored):
+  search titles did not match faces, so 56 face crops were judged by eye.
+  vgaf 31/56, afew 22/56, b2 19/56; neutral x2 lifts vgaf to 34/56. Most
+  misses are a talking mouth read as surprise / anger / disgust; the 6 s
+  window cut label flips from 4.6 to 0.6 per 10 frames and spurious
+  non-neutral on talking heads from 57% to 37%.
