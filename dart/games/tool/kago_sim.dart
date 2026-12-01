@@ -21,7 +21,7 @@ Who you are: ${p['who']} Your name is ${p['nickname']}, age ${p['age']}.
 What is on your mind in this chat: ${chat['goal']}
 
 Rules:
-- Write ONLY your next text message, nothing else. No name labels, no quotes, no stage directions, no emojis overload.
+- Write ONLY your next text message, nothing else. No name labels, no quotes, no actions or sounds in brackets, no emojis overload.
 - Usually 1 to 3 short sentences, like real phone texting. Sometimes longer if you are emotional or telling a story.
 - React to what Kago just said. Share details of your situation little by little, not everything at once.
 - Do not act like a therapist and do not thank Kago after every message.
@@ -31,6 +31,7 @@ Rules:
 String _clean(String s) {
   String t = s.trim();
   t = t.replaceAll(RegExp(r'^\s*\**[A-Za-z ]{1,20}\**\s*:\s*'), '');
+  t = t.replaceAll(RegExp(r'\([^)]{0,80}\)\s*'), '');
   if (t.length > 1 && t.startsWith('"') && t.endsWith('"')) {
     t = t.substring(1, t.length - 1);
   }

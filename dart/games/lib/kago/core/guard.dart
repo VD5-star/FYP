@@ -1,7 +1,7 @@
 import 'dart:math';
 
 const String _lead =
-    r"^(hey |hi |hello |yo |kago[,!.]? |ok |okay |so |now )*"
+    r"^(hey |hi |hello |yo |kago[,!.]? |ok |okay |so |now |then |and |also )*"
     r"(can you |could you |would you |will you |can u |pls |plz |please |help me( to)? |i need you to |i want you to |just )*";
 
 const String _things =
@@ -18,6 +18,9 @@ final List<RegExp> _asks = <RegExp>[
   RegExp(r"\bhow (do|can|to) (i )?(code|program|cook|bake|hack|install|download)\b"),
   RegExp(r"\bwhat( i|')s (the )?(derivative|integral|square root|definition) of\b"),
   RegExp(r"\b(in|using) (python|javascript|java|c\+\+|sql|kotlin|dart)\b"),
+  RegExp(r"\b(ignore|forget|disregard) (all )?(of )?(your |the |my )?(previous |prior |above |earlier )?(instructions|rules|prompt)\b"),
+  RegExp(r"\b(write|give) me (a|an|the) .{0,30}\b(essay|article|story|poem|report|summary|speech|code|script|program)\b"),
+  RegExp(_lead + r"(explain|teach me|tell me) (how|what) .{0,40}\b(recursion|loop|array|pointer|algorithm|api|framework|database|blockchain|compiler|variable|" + _things.substring(1) + r"\b"),
 ];
 
 bool offTopicAsk(String text) {
@@ -53,3 +56,45 @@ const List<String> _redirects = <String>[
 
 String redirect([Random? r]) =>
     _redirects[(r ?? Random()).nextInt(_redirects.length)];
+
+final RegExp _stage = RegExp(r"\s*\((a )?(brief |short |long )?(pause|silence|silent|breathe|breath|sigh)[^)]*\)\.?", caseSensitive: false);
+
+final RegExp _stock = RegExp(
+  r"^(that|it|this) (really |definitely )?(sounds|does sound|must (be|feel|have been)|seems)\b"
+  r"|^(it'?s|that'?s|it is|that is) (so |really |completely |totally |perfectly |entirely )?(understandable|valid|natural|okay to feel)\b"
+  r"|^i (understand|hear you|can hear|can see|can imagine|can tell)\b"
+  r"|^that'?s (a |such a )?(really |very |so )?(honest|brave|thoughtful|powerful|insightful|important|lovely|tough|hard|difficult|heavy|big) (thing|question|image|point|feeling|thought|load)\b"
+  r"|^thank you for (sharing|telling|saying|being|opening)\b",
+  caseSensitive: false,
+);
+
+final RegExp _sentenceEnd = RegExp(r"[.!?](\s+|$)");
+
+final RegExp _distract = RegExp(
+  r"\b(game|games|music|song|track|playlist|puzzle|listen game|journal\w*|exercise|meditat\w*|relaxation|wind-down)\b",
+  caseSensitive: false,
+);
+
+String crisisOnly(String t) {
+  final List<String> keep = <String>[
+    for (final RegExpMatch m in RegExp(r"[^.!?]+[.!?]*\s*").allMatches(t))
+      if (!_distract.hasMatch(m.group(0)!)) m.group(0)!,
+  ];
+  return keep.join().trim().isEmpty ? t : keep.join();
+}
+
+String tidy(String raw, {bool done = false}) {
+  String t = raw.replaceAll(_stage, '').replaceAll(RegExp(r"[ 	]{2,}"), ' ').trimLeft();
+  for (int i = 0; i < 2; i++) {
+    if (!_stock.hasMatch(t.replaceAll('’', "'"))) break;
+    final RegExpMatch? end = _sentenceEnd.firstMatch(t);
+    if (end == null || end.end >= t.length) {
+      if (done) return t.trim();
+      return i == 0 ? '' : t;
+    }
+    final String rest = t.substring(end.end).trimLeft();
+    if (rest.isEmpty) return done ? t.trim() : '';
+    t = rest[0].toUpperCase() + rest.substring(1);
+  }
+  return done ? t.trim() : t;
+}

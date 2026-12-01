@@ -96,6 +96,9 @@ class Brain {
 
   bool get blocked => _blocked;
 
+  String _shape(String t) =>
+      max(_words, session.reading.risk) >= 2 ? crisisOnly(t) : t;
+
   int get words => _words;
 
   bool get shouldRead {
@@ -122,17 +125,22 @@ class Brain {
     final Message reply = Message(false, '');
     final List<Turn> turns = _turns();
     session.messages.add(reply);
+    String raw = '';
+    bool cut = false;
     try {
       await for (final String piece in llm.chat(turns)) {
-        reply.text += piece;
-        if (looksLikeCode(reply.text)) {
+        raw += piece;
+        if (looksLikeCode(raw)) {
           reply.text = redirect();
+          cut = true;
           yield '';
           break;
         }
+        reply.text = _shape(tidy(raw));
         yield piece;
       }
     } finally {
+      if (!cut) reply.text = _shape(tidy(raw, done: true));
       reply.text = reply.text.trim();
       if (reply.text.isEmpty) session.messages.remove(reply);
       _daysAway = null;
