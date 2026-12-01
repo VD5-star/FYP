@@ -10,11 +10,14 @@ import 'logic.dart';
 import 'pieces.dart';
 
 const Look jigsawLook = Look(
-  top: Color(0xFF223038),
-  bottom: Color(0xFF111A1F),
-  accent: Color(0xFFE8C88E),
-  onAccent: Color(0xFF2A2116),
-  sheet: Color(0xFF1B252B),
+  top: Color(0xFF283033),
+  bottom: Color(0xFF1F2427),
+  accent: Color(0xFF74C69D),
+  onAccent: Color(0xFF15241C),
+  text: Color(0xFFF1F4F2),
+  dim: Color(0xFFC4CCC8),
+  faint: Color(0xFF8B9892),
+  sheet: Color(0xFF283033),
 );
 
 const Color trayBg = Color(0x24000000);

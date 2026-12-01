@@ -116,10 +116,11 @@ CutResult cutJob(CutRequest r) {
 }
 
 class JigsawGame extends StatefulWidget {
-  const JigsawGame({super.key, this.seed, this.sound = true});
+  const JigsawGame({super.key, this.seed, this.sound = true, this.onExit});
 
   final int? seed;
   final bool sound;
+  final VoidCallback? onExit;
 
   @override
   State<JigsawGame> createState() => JigsawGameState();
@@ -350,9 +351,10 @@ class JigsawGameState extends State<JigsawGame>
         SheetAction('again', 'start over', Icons.refresh_rounded),
         SheetAction(
           'home',
-          'choose another picture',
+          'game menu',
           Icons.photo_library_outlined,
         ),
+        SheetAction('quit', 'back to chat', Icons.forum_outlined),
       ],
     );
     if (!mounted) return;
@@ -363,6 +365,8 @@ class JigsawGameState extends State<JigsawGame>
       logic.again();
     } else if (key == 'home') {
       _go(logic.toMenu);
+    } else if (key == 'quit') {
+      widget.onExit?.call();
     } else {
       setState(logic.closePause);
     }
@@ -411,14 +415,26 @@ class JigsawGameState extends State<JigsawGame>
       slivers: <Widget>[
         SliverToBoxAdapter(
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(24, 28, 24, 6),
-            child: Text(
-              'jigsaw',
-              style: TextStyle(
-                color: jigsawLook.text,
-                fontSize: 34,
-                fontWeight: FontWeight.w700,
-              ),
+            padding: const EdgeInsets.fromLTRB(24, 28, 16, 6),
+            child: Row(
+              children: <Widget>[
+                Expanded(
+                  child: Text(
+                    'puzzle',
+                    style: TextStyle(
+                      color: jigsawLook.text,
+                      fontSize: 34,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+                RoundIcon(
+                  key: const Key('back-to-chat'),
+                  look: jigsawLook,
+                  icon: Icons.forum_outlined,
+                  onTap: () => widget.onExit?.call(),
+                ),
+              ],
             ),
           ),
         ),

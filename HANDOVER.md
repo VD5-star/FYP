@@ -673,3 +673,110 @@ cd C:\dev\dart\games
 flutter build apk --release --target-platform android-arm,android-arm64
 adb install -r build\app\outputs\flutter-apk\app-release.apk
 ```
+
+### 2026-11-30 — chatbot: decisions so far (design not written yet)
+
+Source: the IR (`Jubran ... -IR.docx` in `C:\dev`), then changed by the user:
+- Scope of states: anxiety, sadness, stress and what sits under them that is
+  not severe (loneliness, feeling let down, low mood, study/work pressure,
+  poor sleep). Severe conditions are out of scope.
+- Role: a companion that listens and discusses, learns what the user likes and
+  what hurts, helps with sleep and pressure. Exercises and the games are side
+  suggestions, breathing exercises are not a focus.
+- An internal picture of the user's state (hidden from the user, never shown
+  as a diagnosis) steers the bot.
+- Sessions: "saved" (can be resumed) or "passing" (gone when it ends). The
+  user can switch a session between the two. Only a saved session updates the
+  stored user state at its end.
+- Risk: Malaysian emergency numbers for now. The user may list, in order,
+  people to contact. An opt-in setting lets the app call directly when the
+  risk is very high, after a short countdown with cancel. If the problem is
+  with a specific person, no call button: the bot helps the user plan what to
+  say to them instead.
+- Model: Gemma (Google, open weights) run locally for development; Gemini
+  Flash only as a comparison. Our own safety layer does not rely on the model.
+- Phone work happens on the emulator, which was reinstalled. Ollama portable
+  lives in `library/ollama` (ignored by git).
+
+### 2026-12-01 — chatbot named Kago, design draft
+- Answers to the 17 design questions are folded into `KAGO.md` (draft 1).
+- Open: minimum age, and whether level 3 risk both texts and calls.
+
+### 2026-12-01 — Kago, first working build
+Design: `KAGO.md` (draft 2). Final answers: 18+ only; the app never calls
+by itself; levels 1-2 ask the user if they want to call; level 3 (clear
+intent with a method or a time) sends an automatic SMS to the first
+"in danger" contact, only if the user opted in.
+
+#### Code (`dart/games/lib/kago`)
+- `core/` (pure Dart, no Flutter; usable from `dart run`):
+  - `data.dart`: Profile, Contact (+ situations), Hotline list (999,
+    Befrienders KL, Talian HEAL 15555, Talian Kasih 15999), Message,
+    Session (saved / passing), Reading (hidden state), Score.
+  - `store.dart`: JSON files under `<app files>/kago` (profile, contacts,
+    picture, scores, chats/<id>.json). Passing chats are never written.
+  - `llm.dart`: Ollama client (`/api/chat`, streaming reply, JSON reading).
+  - `prompts.dart`: Kago persona, per-user system prompt (age band, what it
+    learned, person problem, risk guidance, 14-day recap), analyst prompt
+    with examples.
+  - `safety.dart`: word scan (levels 0-3, negation aware), `judge` (SMS only
+    if words say 3, or model says 3 and words say 2+), contact choice.
+  - `brain.dart`: one chat turn = streamed reply, then a hidden reading.
+    A saved chat folds its reading into the stored picture when it ends
+    (new chat, another chat opened, app paused); research scores only with
+    consent.
+- `ui/`: palette (60 black / 30 white / 10 green, dark + light), outline
+  buttons that turn green when chosen, gear in a circle for settings,
+  onboarding (terms, about you, contacts, safety), chat (home), side menu
+  (new chat, saved chats, music, contacts, settings), games page, music
+  (3 generated calm loops, own file, YouTube/Spotify links), settings
+  (theme, profile, consents, delete chats / forget / delete everything,
+  model server address).
+- Android: `MainActivity.kt` channel `psybot/device` (files dir, dial, open
+  link, SMS permission + send, pick audio). Manifest: INTERNET, SEND_SMS,
+  cleartext (for the laptop server).
+- Games: shell home/cards removed (Kago is the home now), game Looks moved
+  to the new palette.
+
+#### Model
+- Ollama must run with `OLLAMA_NUM_PARALLEL=2` (reply and reading keep
+  separate caches). Emulator reaches it at `http://10.0.2.2:11434`.
+- `tool/kago_eval.dart`: 13 fixed cases against the real model:
+  `dart run tool/kago_eval.dart [model] [out.json]`.
+
+#### Tests
+- `test/kago_test.dart` (fake model): risk words, consent rule, contacts
+  order, store, saved vs passing, folding, forget/wipe, recap prompt,
+  onboarding (under 18 blocked), chat + call card, person problem, server
+  down, settings + wipe, three screen sizes.
+- Eval on the laptop CPU (gemma3:4b): 11/13. All four risk cases, off-topic
+  maths, "are you human" and the person cases pass. Open: the coding
+  request was answered in one run out of three (random); the breakup
+  two-turn case is not marked as a person problem. A turn costs about
+  20-30 s for the reply plus about 25 s for the hidden reading on CPU.
+- Checked on the emulator: onboarding, chat with the real model, call card
+  on "I want to die", side menu, games page. `adb shell input text` pushes
+  the app to the background on this image; use `input keyevent` instead.
+
+### 2026-12-01 — Kago round 2 (user feedback)
+- Palette: dark grey 60 / green 30 / white 10, swapped for light mode
+  (`kago/ui/palette.dart`, new `onBubble`; user bubbles are green; game
+  Looks follow the dark palette). Kago title is green.
+- Games: the controller opens a right-side drawer (`GamesMenu` in
+  `kago/ui/games.dart`) with icon tiles; games renamed Listen / Puzzle /
+  Move (`core/shell.dart`).
+- Settings: one "Delete data" line opens a sheet with three choices
+  (chats, what Kago learned, everything), each with a confirm.
+- Music: generated calm loops removed (they were the lag: 20 s of audio
+  synthesised on tap). Own file now streams from disk (`LoadMode.disk`).
+- `kago/core/guard.dart`: `offTopicAsk` (request patterns, skipped when risk
+  words hit), `looksLikeCode` (reply cut mid-stream), `redirect` lines.
+  Wired into `Brain.send`.
+- Reading cadence: `Brain.shouldRead` (first after the 3rd user message,
+  then every 2nd; at once on any risk word; never on a guarded turn).
+- Terms mention the front camera for mood reading (engine not wired yet).
+- Prompt lists the new game names and own music only.
+- Tests: 228 pass (guard, code cut, cadence added); analyze clean.
+  Checked on the emulator: new palette, games drawer.
+- Next: mood engine + camera hookup into Kago (after the bot is finished).
+

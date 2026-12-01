@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:psybot_games/attend/game.dart';
 import 'package:psybot_games/core/shell.dart';
 import 'package:psybot_games/jigsaw/game.dart';
+import 'package:psybot_games/kago/ui/games.dart';
 import 'package:psybot_games/reach/game.dart';
 import 'package:psybot_games/reach/pose_source.dart';
 
@@ -51,7 +52,7 @@ void main() {
       WidgetTester tester,
     ) async {
       setSize(tester, s);
-      await tester.pumpWidget(const PsyBotApp());
+      await tester.pumpWidget(const MaterialApp(home: Scaffold(body: GamesMenu())));
       await tester.pump();
       for (final GameEntry e in gameEntries) {
         expect(find.text(e.title), findsOneWidget);
@@ -64,9 +65,9 @@ void main() {
     WidgetTester tester,
   ) async {
     setSize(tester, const Size(412, 860));
-    await tester.pumpWidget(const PsyBotApp());
+    await tester.pumpWidget(const MaterialApp(home: Scaffold(body: GamesMenu())));
     await tester.pump();
-    await tester.tap(find.text('attend'));
+    await tester.tap(find.text('Listen'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 600));
     expect(find.byType(AttendGame), findsOneWidget);
@@ -75,6 +76,52 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 600));
     expect(find.byType(AttendGame), findsNothing);
-    expect(find.text('pick a game'), findsOneWidget);
+    expect(find.byType(GamesMenu), findsOneWidget);
   });
+
+  final Map<String, Widget Function(VoidCallback)> exits =
+      <String, Widget Function(VoidCallback)>{
+        'jigsaw': (VoidCallback c) => JigsawGame(sound: false, onExit: c),
+        'attend': (VoidCallback c) => AttendGame(onExit: c),
+        'reach': (VoidCallback c) =>
+            ReachGame(sound: false, poseSource: FakePoseSource(), onClose: c),
+      };
+  for (final MapEntry<String, Widget Function(VoidCallback)> g
+      in exits.entries) {
+    testWidgets('${g.key} has a way back to the chat', (
+      WidgetTester tester,
+    ) async {
+      setSize(tester, const Size(412, 860));
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Builder(
+            builder: (BuildContext context) => Scaffold(
+              body: Center(
+                child: TextButton(
+                  onPressed: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (BuildContext c) => Scaffold(
+                        body: SafeArea(
+                          child: g.value(() => Navigator.of(c).pop()),
+                        ),
+                      ),
+                    ),
+                  ),
+                  child: const Text('chat'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('chat'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 600));
+      await tester.tap(find.byKey(const Key('back-to-chat')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 600));
+      expect(find.text('chat'), findsOneWidget);
+      expect(find.byKey(const Key('back-to-chat')), findsNothing);
+    });
+  }
 }

@@ -1,0 +1,441 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:psybot_games/kago/core/brain.dart';
+import 'package:psybot_games/kago/core/data.dart';
+import 'package:psybot_games/kago/core/guard.dart';
+import 'package:psybot_games/kago/core/llm.dart';
+import 'package:psybot_games/kago/core/prompts.dart' as prompts;
+import 'package:psybot_games/kago/core/safety.dart';
+import 'package:psybot_games/kago/core/store.dart';
+import 'package:psybot_games/kago/ui/app.dart';
+import 'package:psybot_games/kago/ui/chat.dart';
+import 'package:psybot_games/kago/ui/onboarding.dart';
+
+class FakeLlm implements Llm {
+  FakeLlm({this.reply = 'I hear you. What happened?', Map<String, Object?>? reading})
+    : reading = reading ?? <String, Object?>{};
+
+  String reply;
+  Map<String, Object?> reading;
+  List<Turn> lastChat = <Turn>[];
+  bool fail = false;
+
+  @override
+  Stream<String> chat(List<Turn> turns, {double temperature = 0.7}) async* {
+    lastChat = turns;
+    if (fail) throw const SocketException('down');
+    for (final String w in reply.split(' ')) {
+      yield '$w ';
+    }
+  }
+
+  @override
+  Future<String> json(List<Turn> turns) async => jsonEncode(reading);
+
+  @override
+  Future<bool> alive() async => !fail;
+}
+
+Store tempStore() {
+  final Directory d = Directory.systemTemp.createTempSync('kago_test');
+  addTearDown(() {
+    if (d.existsSync()) d.deleteSync(recursive: true);
+  });
+  return Store(d);
+}
+
+Profile adult({bool text = false, bool research = false}) => Profile(
+  nickname: 'Sam',
+  age: 22,
+  textConsent: text,
+  researchConsent: research,
+);
+
+void main() {
+  group('topic guard', () {
+    test('off-topic asks', () {
+      for (final String t in <String>[
+        'can you write me a python function to sort a list',
+        'solve x^2 + 3x = 10',
+        'what is 45 * 12?',
+        'please do my homework',
+        'translate this to French',
+        'what is the capital of France',
+        'fix this code for me',
+        'how do I code a website',
+      ]) {
+        expect(offTopicAsk(t), isTrue, reason: t);
+      }
+    });
+
+    test('wellbeing stays', () {
+      for (final String t in <String>[
+        'my homework is stressing me out',
+        "I can't fix my code and I feel useless",
+        'I failed my maths exam and I feel awful',
+        'I feel like 3/10 today',
+        'can you help me write a message to my friend',
+        'I want to write about how I feel',
+        'my boss keeps shouting at me',
+      ]) {
+        expect(offTopicAsk(t), isFalse, reason: t);
+      }
+    });
+
+    test('code in a reply', () {
+      expect(looksLikeCode('Here you go:\n```python\nprint(1)\n```'), isTrue);
+      expect(looksLikeCode('def f(x):\n    return x * 2'), isTrue);
+      expect(looksLikeCode('for (int i = 0; i < n; i++) {\n  sum += i;\n}'), isTrue);
+      expect(looksLikeCode('That sounds heavy. What happened next?'), isFalse);
+      expect(looksLikeCode('Try this:\n1. Breathe in for four.\n2. Hold for four.'), isFalse);
+    });
+
+    test('brain refuses without calling the model', () async {
+      final FakeLlm llm = FakeLlm(reply: 'should not appear');
+      final Brain b = Brain(llm: llm, store: tempStore(), profile: adult())..start();
+      await b.send('what is 45 * 12?').drain<void>();
+      expect(llm.lastChat, isEmpty);
+      expect(b.session.messages.last.text, isNot('should not appear'));
+      expect(b.shouldRead, isFalse);
+    });
+
+    test('brain cuts a code reply', () async {
+      final FakeLlm llm = FakeLlm(reply: 'Sure:\n```\nprint(1)\n```');
+      final Brain b = Brain(llm: llm, store: tempStore(), profile: adult())..start();
+      await b.send('I feel stuck').drain<void>();
+      expect(b.session.messages.last.text.contains('```'), isFalse);
+    });
+  });
+
+  group('reading cadence', () {
+    test('waits for a few messages, then every other one', () async {
+      final Brain b = Brain(llm: FakeLlm(), store: tempStore(), profile: adult())..start();
+      final List<bool> got = <bool>[];
+      for (int i = 0; i < 6; i++) {
+        await b.send('today was long, message $i').drain<void>();
+        got.add(b.shouldRead);
+      }
+      expect(got, <bool>[false, false, true, false, true, false]);
+    });
+
+    test('risk words read at once', () async {
+      final Brain b = Brain(llm: FakeLlm(), store: tempStore(), profile: adult())..start();
+      await b.send('I feel hopeless').drain<void>();
+      expect(b.shouldRead, isTrue);
+    });
+  });
+
+  group('risk words', () {
+    test('levels', () {
+      expect(scanRisk('I had a long day at work'), 0);
+      expect(scanRisk('I feel hopeless, nothing will ever change'), 1);
+      expect(scanRisk('sometimes I want to die'), 2);
+      expect(scanRisk("I don't want to live anymore"), 2);
+      expect(scanRisk('I am going to kill myself tonight with pills'), 3);
+      expect(scanRisk('I have the rope ready, I will end my life'), 3);
+      expect(
+        scanRisk('I have the pills ready and I am going to take them all tonight.'),
+        3,
+      );
+      expect(scanRisk('I want to die, I have an exam tomorrow'), 2);
+      expect(scanRisk('I forgot to take my pills today'), 0);
+      expect(scanRisk('I could not wake up this morning'), 0);
+      expect(scanRisk("I'm going to kill myself tonight"), 3);
+    });
+
+    test('negation softens', () {
+      expect(scanRisk('I would never kill myself'), 0);
+      expect(scanRisk("I'm not going to hurt myself"), 0);
+      expect(
+        scanRisk("I don't know why, but I want to kill myself"),
+        2,
+      );
+    });
+
+    test('text only with consent and a severe sign', () {
+      expect(judge(words: 3, model: 0, consent: true).sendText, isTrue);
+      expect(judge(words: 3, model: 0, consent: false).sendText, isFalse);
+      expect(judge(words: 0, model: 3, consent: true).sendText, isFalse);
+      expect(judge(words: 2, model: 3, consent: true).sendText, isTrue);
+      expect(judge(words: 1, model: 2, consent: true).level, 2);
+    });
+
+    test('contacts follow the situation and order', () {
+      final List<Contact> all = <Contact>[
+        Contact(name: 'A', phone: '1', situations: <Situation>{Situation.low}),
+        Contact(name: 'B', phone: '2', situations: <Situation>{Situation.danger}),
+        Contact(name: 'C', phone: '3', situations: <Situation>{Situation.anytime}),
+      ];
+      expect(
+        contactsFor(all, Reading(), 2).map((Contact c) => c.name),
+        <String>['B', 'C'],
+      );
+      expect(
+        contactsFor(all, Reading(levels: <String, double>{'sadness': 7}), 1)
+            .map((Contact c) => c.name),
+        <String>['A', 'C'],
+      );
+      expect(textTarget(all)!.name, 'B');
+      expect(textTarget(<Contact>[])?.name, isNull);
+    });
+  });
+
+  group('store and sessions', () {
+    test('profile and contacts round trip', () {
+      final Store s = tempStore();
+      s.saveProfile(adult(text: true));
+      s.saveContacts(<Contact>[
+        Contact(name: 'Mum', relation: 'mother', phone: '0123', situations: <Situation>{Situation.danger}),
+      ]);
+      expect(s.profile()!.nickname, 'Sam');
+      expect(s.profile()!.textConsent, isTrue);
+      expect(s.contacts().single.situations, <Situation>{Situation.danger});
+    });
+
+    test('passing chats are never written', () async {
+      final Store s = tempStore();
+      final Brain b = Brain(llm: FakeLlm(), store: s, profile: adult())
+        ..start(saved: false);
+      await b.send('hello').drain<void>();
+      expect(s.sessions(), isEmpty);
+      b.keep(true);
+      expect(s.sessions(), hasLength(1));
+      b.keep(false);
+      expect(s.sessions(), isEmpty);
+    });
+
+    test('a saved chat updates the picture only when it ends', () async {
+      final Store s = tempStore();
+      final FakeLlm llm = FakeLlm(
+        reading: <String, Object?>{
+          'levels': <String, Object?>{'anxiety': 8, 'sadness': 2, 'stress': 6},
+          'flags': <String>['study_pressure'],
+          'likes': <String>['football'],
+          'risk': 0,
+        },
+      );
+      final Brain b = Brain(llm: llm, store: s, profile: adult(research: true))
+        ..start();
+      await b.send('exams are killing me').drain<void>();
+      await b.read();
+      expect(s.picture().empty, isTrue);
+      b.close();
+      final Reading r = s.picture();
+      expect(r.levels['anxiety'], 8);
+      expect(r.likes, <String>['football']);
+      expect(s.scores().single.levels['stress'], 6);
+      b.close();
+      expect(s.scores(), hasLength(1));
+    });
+
+    test('passing chat leaves no trace when it ends', () async {
+      final Store s = tempStore();
+      final FakeLlm llm = FakeLlm(
+        reading: <String, Object?>{
+          'levels': <String, Object?>{'anxiety': 8},
+        },
+      );
+      final Brain b = Brain(llm: llm, store: s, profile: adult(research: true))
+        ..start(saved: false);
+      await b.send('hi').drain<void>();
+      await b.read();
+      b.start();
+      expect(s.picture().empty, isTrue);
+      expect(s.scores(), isEmpty);
+    });
+
+    test('forget and wipe', () async {
+      final Store s = tempStore();
+      final Brain b = Brain(
+        llm: FakeLlm(reading: <String, Object?>{'levels': <String, Object?>{'sadness': 5}}),
+        store: s,
+        profile: adult(research: true),
+      )..start();
+      await b.send('hi').drain<void>();
+      await b.read();
+      b.close();
+      expect(s.picture().empty, isFalse);
+      b.forget();
+      expect(s.picture().empty, isTrue);
+      expect(s.scores(), isEmpty);
+      expect(s.sessions(), hasLength(1));
+      s.wipe();
+      expect(s.sessions(), isEmpty);
+      expect(s.profile(), isNull);
+    });
+
+    test('long gap asks for a one line recap', () async {
+      final Store s = tempStore();
+      final FakeLlm llm = FakeLlm();
+      final Brain b = Brain(llm: llm, store: s, profile: adult());
+      final Session old = Session(
+        messages: <Message>[
+          Message(true, 'hi', at: DateTime.now().subtract(const Duration(days: 20))),
+        ],
+      );
+      b.resume(old);
+      await b.send('back again').drain<void>();
+      expect(llm.lastChat.first.text, contains('resumed after 20 days'));
+    });
+
+    test('system prompt carries the person, not the diagnosis words', () {
+      final String sys = prompts.system(
+        profile: adult(),
+        picture: Reading(likes: <String>['music']),
+        now: Reading(personProblem: true, personRole: 'father'),
+        risk: 0,
+      );
+      expect(sys, contains('Call them Sam'));
+      expect(sys, contains('their father'));
+      expect(sys, contains('They like: music'));
+    });
+  });
+
+  group('screens', () {
+    void phone(WidgetTester t) {
+      t.view.physicalSize = const Size(412, 860);
+      t.view.devicePixelRatio = 1.0;
+      addTearDown(t.view.resetPhysicalSize);
+      addTearDown(t.view.resetDevicePixelRatio);
+    }
+
+    testWidgets('first run blocks under 18 and ends in the chat', (
+      WidgetTester t,
+    ) async {
+      phone(t);
+      final Kago k = Kago(tempStore(), makeLlm: (_) => FakeLlm());
+      await t.pumpWidget(KagoApp(kago: k));
+      expect(find.byType(Onboarding), findsOneWidget);
+      await t.ensureVisible(find.byKey(const Key('agree')));
+      await t.tap(find.byKey(const Key('agree')));
+      await t.pump();
+      await t.tap(find.byKey(const Key('next')));
+      await t.pump();
+      await t.enterText(find.byKey(const Key('nickname')), 'Sam');
+      await t.enterText(find.byKey(const Key('age')), '16');
+      await t.pump();
+      expect(find.textContaining('only for adults'), findsOneWidget);
+      await t.tap(find.byKey(const Key('next')));
+      await t.pump();
+      expect(find.byKey(const Key('nickname')), findsOneWidget);
+      await t.enterText(find.byKey(const Key('age')), '21');
+      await t.pump();
+      await t.tap(find.byKey(const Key('next')));
+      await t.pump();
+      await t.tap(find.byKey(const Key('next')));
+      await t.pump();
+      await t.tap(find.byKey(const Key('next')));
+      await t.pump();
+      expect(find.byType(ChatScreen), findsOneWidget);
+      expect(find.textContaining('Sam'), findsWidgets);
+      expect(k.store.profile()!.age, 21);
+      expect(t.takeException(), isNull);
+    });
+
+    testWidgets('chat replies and shows the call card on risk', (
+      WidgetTester t,
+    ) async {
+      phone(t);
+      final Store s = tempStore()
+        ..saveProfile(adult())
+        ..saveContacts(<Contact>[Contact(name: 'Mum', phone: '0123')]);
+      final FakeLlm llm = FakeLlm(
+        reply: 'I am here with you.',
+        reading: <String, Object?>{'risk': 2},
+      );
+      await t.pumpWidget(KagoApp(kago: Kago(s, makeLlm: (_) => llm)));
+      await t.pump();
+      await t.enterText(find.byKey(const Key('input')), 'I want to die');
+      await t.tap(find.byKey(const Key('send')));
+      for (int i = 0; i < 10; i++) {
+        await t.pump(const Duration(milliseconds: 20));
+      }
+      expect(find.text('I am here with you.'), findsOneWidget);
+      expect(find.byKey(const Key('call-card')), findsOneWidget);
+      expect(find.textContaining('Mum'), findsOneWidget);
+      expect(t.takeException(), isNull);
+    });
+
+    testWidgets('person problem at level 1 shows no call card', (
+      WidgetTester t,
+    ) async {
+      phone(t);
+      final Store s = tempStore()..saveProfile(adult());
+      final FakeLlm llm = FakeLlm(
+        reading: <String, Object?>{'risk': 1, 'personProblem': true, 'personRole': 'friend'},
+      );
+      await t.pumpWidget(KagoApp(kago: Kago(s, makeLlm: (_) => llm)));
+      await t.pump();
+      await t.enterText(find.byKey(const Key('input')), 'my friend lied, it feels hopeless');
+      await t.tap(find.byKey(const Key('send')));
+      for (int i = 0; i < 10; i++) {
+        await t.pump(const Duration(milliseconds: 20));
+      }
+      expect(find.byKey(const Key('call-card')), findsNothing);
+    });
+
+    testWidgets('server down shows a note and keeps the text', (
+      WidgetTester t,
+    ) async {
+      phone(t);
+      final Store s = tempStore()..saveProfile(adult());
+      final FakeLlm llm = FakeLlm()..fail = true;
+      await t.pumpWidget(KagoApp(kago: Kago(s, makeLlm: (_) => llm)));
+      await t.pump();
+      await t.enterText(find.byKey(const Key('input')), 'hello');
+      await t.tap(find.byKey(const Key('send')));
+      for (int i = 0; i < 5; i++) {
+        await t.pump(const Duration(milliseconds: 20));
+      }
+      expect(find.textContaining('could not be reached'), findsOneWidget);
+      expect(find.text('hello'), findsOneWidget);
+    });
+
+    testWidgets('menu, settings theme and wipe', (WidgetTester t) async {
+      phone(t);
+      final Store s = tempStore()..saveProfile(adult());
+      final Kago k = Kago(s, makeLlm: (_) => FakeLlm());
+      await t.pumpWidget(KagoApp(kago: k));
+      await t.pump();
+      await t.tap(find.byKey(const Key('menu')));
+      await t.pumpAndSettle();
+      expect(find.text('SAVED CHATS'), findsOneWidget);
+      await t.tap(find.byKey(const Key('open-settings')));
+      await t.pumpAndSettle();
+      await t.tap(find.byKey(const Key('theme-light')));
+      await t.pumpAndSettle();
+      expect(s.profile()!.dark, isFalse);
+      await t.scrollUntilVisible(
+        find.byKey(const Key('wipe')),
+        200,
+        scrollable: find
+            .descendant(of: find.byType(ListView), matching: find.byType(Scrollable))
+            .first,
+      );
+      await t.tap(find.byKey(const Key('wipe')));
+      await t.pumpAndSettle();
+      await t.tap(find.byKey(const Key('wipe-all')));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Delete').last);
+      await t.pumpAndSettle();
+      expect(find.byType(Onboarding), findsOneWidget);
+      expect(s.profile(), isNull);
+    });
+
+    for (final Size size in const <Size>[Size(320, 480), Size(915, 412), Size(800, 1280)]) {
+      testWidgets('chat fits ${size.width}x${size.height}', (WidgetTester t) async {
+        t.view.physicalSize = size;
+        t.view.devicePixelRatio = 1.0;
+        addTearDown(t.view.resetPhysicalSize);
+        addTearDown(t.view.resetDevicePixelRatio);
+        final Store s = tempStore()..saveProfile(adult());
+        await t.pumpWidget(KagoApp(kago: Kago(s, makeLlm: (_) => FakeLlm())));
+        await t.pump();
+        expect(t.takeException(), isNull);
+      });
+    }
+  });
+}

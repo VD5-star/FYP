@@ -159,8 +159,8 @@ class _AttendGameState extends State<AttendGame>
           lead: true,
         ),
         SheetAction('again', 'start over', Icons.refresh_rounded),
-        SheetAction('home', 'back to the start', Icons.tune_rounded),
-        SheetAction('quit', 'close', Icons.close_rounded),
+        SheetAction('home', 'game menu', Icons.tune_rounded),
+        SheetAction('quit', 'back to chat', Icons.forum_outlined),
       ],
     );
     if (!mounted) return;
@@ -198,6 +198,17 @@ class _AttendGameState extends State<AttendGame>
             ),
           ),
           if (logic.page == pageMenu) Positioned.fill(child: _menu()),
+          if (logic.page == pageMenu)
+            Positioned(
+              top: 8,
+              left: 12,
+              child: RoundIcon(
+                key: const Key('back-to-chat'),
+                look: attendLook,
+                icon: Icons.forum_outlined,
+                onTap: () => widget.onExit?.call(),
+              ),
+            ),
           if (running)
             Positioned(
               top: 8,
@@ -219,7 +230,7 @@ class _AttendGameState extends State<AttendGame>
     final Widget title = Column(
       children: <Widget>[
         Text(
-          'attend',
+          'listen',
           style: TextStyle(
             color: attendLook.text,
             fontSize: 40,
@@ -369,9 +380,16 @@ class _AttendGameState extends State<AttendGame>
                 const SizedBox(height: 10),
                 BigButton(
                   look: attendLook,
-                  label: 'back to the start',
+                  label: 'game menu',
                   primary: false,
                   onTap: () => setState(logic.toMenu),
+                ),
+                const SizedBox(height: 10),
+                BigButton(
+                  look: attendLook,
+                  label: 'back to chat',
+                  primary: false,
+                  onTap: () => widget.onExit?.call(),
                 ),
               ],
             ),

@@ -27,3 +27,5 @@ library/android-sdk/
 library/avd/
 local.properties
 GeneratedPluginRegistrant.*
+library/ollama/
+dart/games/tool/sim/out/

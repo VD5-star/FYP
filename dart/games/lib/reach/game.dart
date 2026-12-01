@@ -135,12 +135,18 @@ class ReachGameState extends State<ReachGame>
           lead: true,
         ),
         SheetAction('finish', 'finish now', Icons.flag_rounded),
+        SheetAction('home', 'game menu', Icons.tune_rounded),
+        SheetAction('quit', 'back to chat', Icons.forum_outlined),
       ],
     );
     if (!mounted) return;
     setState(() {
       if (key == 'finish') {
         logic.finish();
+      } else if (key == 'home') {
+        logic.toMenu();
+      } else if (key == 'quit') {
+        logic.close();
       } else {
         logic.resume();
       }
@@ -293,7 +299,7 @@ class ReachGameState extends State<ReachGame>
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: <Widget>[
                   Text(
-                    'reach',
+                    'move',
                     style: TextStyle(
                       color: reachLook.text,
                       fontSize: 34,
@@ -305,6 +311,13 @@ class ReachGameState extends State<ReachGame>
                 ],
               ),
             ),
+            RoundIcon(
+              key: const Key('back-to-chat'),
+              look: reachLook,
+              icon: Icons.forum_outlined,
+              onTap: logic.close,
+            ),
+            if (logic.hasCameraChoice) const SizedBox(width: 8),
             if (logic.hasCameraChoice)
               RoundIcon(
                 look: reachLook,
@@ -634,13 +647,13 @@ class ReachGameState extends State<ReachGame>
       ),
       BigButton(
         look: reachLook,
-        label: 'main menu',
+        label: 'game menu',
         primary: false,
         onTap: () => setState(logic.toMenu),
       ),
       BigButton(
         look: reachLook,
-        label: 'close',
+        label: 'back to chat',
         primary: false,
         onTap: logic.close,
       ),

@@ -22,14 +22,14 @@ const Skin attendSkin = Skin(
 );
 
 const Look attendLook = Look(
-  top: Color(0xFF15506A),
-  bottom: Color(0xFF071822),
-  accent: Color(0xFFBFE9F0),
-  onAccent: Color(0xFF0B2A33),
-  text: Color(0xFFF1F4F7),
-  dim: Color(0xFFC3CCD6),
-  faint: Color(0xFF9AA8B4),
-  sheet: Color(0xFF10232C),
+  top: Color(0xFF283033),
+  bottom: Color(0xFF1F2427),
+  accent: Color(0xFF74C69D),
+  onAccent: Color(0xFF15241C),
+  text: Color(0xFFF1F4F2),
+  dim: Color(0xFFC4CCC8),
+  faint: Color(0xFF8B9892),
+  sheet: Color(0xFF283033),
 );
 
 const int glowOrbs = 3;
