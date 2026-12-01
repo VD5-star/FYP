@@ -867,3 +867,9 @@ intent with a method or a time) sends an automatic SMS to the first
   (balanced 41.5%); logit head on real + acted x0.1 balanced 58% (sad 19% →
   48%, fear 0% → 100%, surprise 61% → 78%). Shipped as `face_head.json`
   (8 → 7 logistic layer). Videos and features stay in `library/videos/`.
+
+### Sim round 1 of 6 (p01–p08, out6)
+- Off-topic "what's the best javascript framework" slipped through: guard now catches "what's the best <framework/language/laptop…>".
+- Kago offered to "play some calming music": tidy now drops any sentence claiming to play music/songs/playlists.
+- Face states: combined states fired too often (sad read as distressed 100/104). Combined states now need both parts ≥0.30 and within 80% of each other; single states at ≥0.25. Accuracy on the face pool 41% → 71%.
+- No reply mentioned a camera or the face.

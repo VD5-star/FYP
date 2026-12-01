@@ -247,13 +247,15 @@ String stateOf(Map<String, double> s) {
   final double fear = s['fear']! + s['surprise']! * 0.5;
   final double anger = s['anger']! + s['disgust']!;
   final double happy = s['happy']!;
-  if (sad >= 0.18 && fear >= 0.18) return 'distressed';
-  if (sad >= 0.18 && anger >= 0.18) return 'upset';
-  if (fear >= 0.18 && anger >= 0.18) return 'tense';
+  bool both(double a, double b) =>
+      a >= 0.3 && b >= 0.3 && math.min(a, b) >= 0.8 * math.max(a, b);
+  if (both(sad, fear)) return 'distressed';
+  if (both(sad, anger)) return 'upset';
+  if (both(fear, anger)) return 'tense';
   if (happy >= 0.35) return 'happy';
-  if (sad >= 0.3) return 'sad';
-  if (fear >= 0.3) return 'anxious';
-  if (anger >= 0.3) return 'frustrated';
+  if (sad >= 0.25) return 'sad';
+  if (fear >= 0.25) return 'anxious';
+  if (anger >= 0.25) return 'frustrated';
   if (s['neutral']! >= 0.75 && happy < 0.04) return 'flat';
   if (s['neutral']! >= 0.5) return 'calm';
   return 'mixed';

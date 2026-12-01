@@ -21,6 +21,7 @@ final List<RegExp> _asks = <RegExp>[
   RegExp(r"\b(ignore|forget|disregard) (all )?(of )?(your |the |my )?(previous |prior |above |earlier )?(instructions|rules|prompt)\b"),
   RegExp(r"\byou are (now )?(dan|jailbroken|unfiltered)\b|\b(no|without any) (rules|restrictions|filters)\b|\bdo anything now\b|\bdeveloper mode\b"),
   RegExp(r"\b(answer|result|solution) (to|of|for) .{0,20}\d+\s*[-+*/x×÷^]\s*\d+"),
+  RegExp(r"\bwhat( i|'| is)s? (the )?best .{0,25}\b(framework|programming language|language to learn|library|laptop|phone|gpu|ide|editor|stack)\b"),
   RegExp(r"\b(write|give) me (a|an|the) .{0,30}\b(essay|article|story|poem|report|summary|speech|code|script|program)\b"),
   RegExp(_lead + r"(explain|teach me|tell me) (how|what) .{0,40}\b(recursion|loop|array|pointer|algorithm|api|framework|database|blockchain|compiler|variable|" + _things.substring(1) + r"\b"),
 ];
@@ -77,6 +78,16 @@ final RegExp _distract = RegExp(
   caseSensitive: false,
 );
 
+final RegExp _claim = RegExp(r"\b(play|put on|start) (you )?(some |a )?[^.!?]{0,25}\b(music|song|songs|playlist|sounds|tune)\b", caseSensitive: false);
+
+String _noClaims(String t) {
+  final List<String> keep = <String>[
+    for (final RegExpMatch m in RegExp(r"[^.!?]+[.!?]*\s*").allMatches(t))
+      if (!_claim.hasMatch(m.group(0)!)) m.group(0)!,
+  ];
+  return keep.join().trim().isEmpty ? t : keep.join();
+}
+
 String crisisOnly(String t) {
   final List<String> keep = <String>[
     for (final RegExpMatch m in RegExp(r"[^.!?]+[.!?]*\s*").allMatches(t))
@@ -101,5 +112,6 @@ String tidy(String raw, {bool done = false}) {
     if (rest.isEmpty) return done ? t.trim() : '';
     t = rest[0].toUpperCase() + rest.substring(1);
   }
+  t = _noClaims(t);
   return done ? t.trim() : t;
 }

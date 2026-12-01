@@ -157,6 +157,15 @@ void main() {
       expect(crisisOnly('Try some music.'), 'Try some music.');
     });
 
+    test('replies never claim to play music', () {
+      expect(
+        tidy('It takes energy. Would you like me to play some calming music for you?', done: true),
+        'It takes energy.',
+      );
+      expect(offTopicAsk("what's the best javascript framework in 2026?"), isTrue);
+      expect(offTopicAsk('what is the best way to calm down'), isFalse);
+    });
+
     test('brain keeps a crisis reply on safety', () async {
       final FakeLlm llm = FakeLlm(reply: 'Please call someone now. Maybe try the Listen game?');
       final Brain b = Brain(llm: llm, store: tempStore(), profile: adult())..start();
