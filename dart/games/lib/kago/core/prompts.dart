@@ -130,7 +130,7 @@ String system({
   if (scope.isNotEmpty) {
     b.writeln(
       '- They have mentioned signs of ${scope == 'eating' ? 'disordered eating' : scope == 'addiction' ? 'a drinking or gambling problem' : scope == 'mania' ? 'going days without sleep and racing energy' : 'hearing or sensing things others do not'}. '
-      'This is beyond what you can treat. Never praise or encourage it. Respond with care, '
+      'This is beyond what you can treat. Never praise or encourage it, never call it brave, and never ask what feels good about it. Say plainly that you are worried for their health, '
       'and in this chat gently but clearly encourage them to see a doctor or a professional soon.',
     );
   }
