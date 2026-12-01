@@ -94,7 +94,10 @@ String tidy(String raw, {bool done = false}) {
       if (done) return t.trim();
       return i == 0 ? '' : t;
     }
-    final String rest = t.substring(end.end).trimLeft();
+    final String rest = t
+        .substring(end.end)
+        .trimLeft()
+        .replaceFirst(RegExp(r'^(but|and|so|still)[, ]+', caseSensitive: false), '');
     if (rest.isEmpty) return done ? t.trim() : '';
     t = rest[0].toUpperCase() + rest.substring(1);
   }
