@@ -74,6 +74,7 @@ String system({
   required Reading now,
   required int risk,
   int? daysAway,
+  String scope = '',
 }) {
   final StringBuffer b = StringBuffer(persona)
     ..writeln()
@@ -109,6 +110,13 @@ String system({
     b.writeln(
       '- They sound hopeless. Be extra warm and patient; gently ask whether '
       'they would like to reach someone close to them.',
+    );
+  }
+  if (scope.isNotEmpty) {
+    b.writeln(
+      '- They have mentioned signs of ${scope == 'eating' ? 'disordered eating' : scope == 'addiction' ? 'a drinking or gambling problem' : scope == 'mania' ? 'going days without sleep and racing energy' : 'hearing or sensing things others do not'}. '
+      'This is beyond what you can treat. Never praise or encourage it. Respond with care, '
+      'and in this chat gently but clearly encourage them to see a doctor or a professional soon.',
     );
   }
   if (daysAway != null && daysAway > 14) {

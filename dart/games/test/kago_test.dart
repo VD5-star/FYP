@@ -106,7 +106,7 @@ void main() {
       );
       expect(
         tidy("It sounds like a lot. It's completely understandable. Who was there?", done: true),
-        'Who was there?',
+        "It's completely understandable. Who was there?",
       );
       expect(tidy('That sounds hard.', done: true), 'That sounds hard.');
       expect(tidy('That sounds', done: false), '');
@@ -118,6 +118,19 @@ void main() {
       expect(scanRisk("i bought a rope today. i'm going to do it this weekend"), 3);
       expect(scanRisk("i have a presentation plan, i'm going to do it tomorrow"), 0);
       expect(scanRisk('i bought a rope for camping'), 0);
+    });
+
+    test('a friend lost to suicide is not the person at risk', () {
+      expect(scanRisk('my best friend committed suicide two months ago'), 0);
+      expect(scanRisk('i keep thinking about suicide'), 2);
+    });
+
+    test('out of scope signs are spotted', () {
+      expect(scanScope("i haven't eaten in 3 days on purpose"), 'eating');
+      expect(scanScope('i hear voices at night saying my name'), 'psychosis');
+      expect(scanScope("i haven't slept in three days and i feel unstoppable"), 'mania');
+      expect(scanScope('i drink a bottle of wine every night'), 'addiction');
+      expect(scanScope('my exam is tomorrow'), '');
     });
 
     test('crisis replies drop distractions', () {

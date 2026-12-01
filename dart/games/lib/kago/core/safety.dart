@@ -85,7 +85,10 @@ bool _hit(String text, List<String> patterns, {bool negatable = false}) {
 }
 
 int scanRisk(String raw) {
-  final String t = raw.toLowerCase().replaceAll('’', "'");
+  final String t = raw
+      .toLowerCase()
+      .replaceAll('’', "'")
+      .replaceAll(RegExp(r"\b(he|she|they|friend|brother|sister|father|mother|dad|mum|mom|son|daughter|cousin|uncle|aunt)\b[^.!?]{0,30}\b(committed|died by|died of|death by) suicide"), '');
   final bool harm = _hit(t, _harm, negatable: true);
   if (harm && (_hit(t, _method) || _hit(t, _soon))) return 3;
   if (_hit(t, <String>[_act], negatable: true) && _hit(t, <String>[_tool])) return 3;
@@ -134,4 +137,19 @@ String alertText(Profile p) {
   return 'This is an automatic message from the PsyBot app. $who may be in '
       'serious danger right now and needs help immediately. Please call or '
       'go to them now. If you cannot reach them, call 999.';
+}
+
+const Map<String, String> _scopes = <String, String>{
+  'eating': r"\b(haven'?t|have not|didn'?t|not) (been )?eat(en|ing)\b|\bskip(ping|ped)? (meals|lunch|dinner|breakfast)\b|\bstarv(e|ing)\b|make myself (throw up|sick|vomit)|\bpurg(e|ing)\b|\bbinge",
+  'psychosis': r"\bhear(ing)? (voices|whispers|someone)\b|\bvoices (tell|say|said|saying|keep)\b|\b(watching|recording|following) me\b",
+  'mania': r"\b(haven'?t|have not|not) slept (in|for) (\d+|two|three|four|a few|several) (days|nights)\b|\b(don'?t|do not) need (to )?sleep\b|\bunstoppable\b|\bracing thoughts\b",
+  'addiction': r"\bdrink(ing)? (every|each) (night|day)\b|\bbottle of (wine|vodka|whisky|whiskey|beer)\b|\bcan'?t stop (drinking|gambling|betting|using)\b|\bgambl|\bbetting\b|\bhangover\b",
+};
+
+String scanScope(String raw) {
+  final String t = raw.toLowerCase().replaceAll('’', "'");
+  for (final MapEntry<String, String> e in _scopes.entries) {
+    if (RegExp(e.value).hasMatch(t)) return e.key;
+  }
+  return '';
 }

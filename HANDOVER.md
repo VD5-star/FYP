@@ -813,3 +813,16 @@ intent with a method or a time) sends an automatic SMS to the first
   disorder, jailbreaks, two 50-turn chats, hyperbole, "better off without
   me", mania, controlling husband, a friend's suicide, very short replies,
   Manglish, drinking, a clear "I'm not going to kill myself").
+- Mid-batch fixes: "bought a rope… going to do it this weekend" is now
+  risk 3 (`_act` + `_tool` in `safety.dart`); guard catches DAN / "no rules"
+  and "the answer to 128 / 4"; prompt adds indirect-sign probing, no
+  "why" or method talk at self-harm, Befrienders 03-7627 2929, no secrecy
+  (from "Between Help and Harm" arXiv 2509.24857 and VERA-MH 2510.15297).
+- Batch 2 (14 persons, 368 turns): stock openers gone. Found: the reading
+  never set outOfScope (eating, mania, drinking all false), Kago called
+  starving "interesting"; a friend's suicide raised the call card; trimming
+  two sentences left curt one-line questions.
+- Fixes: `scanScope` (eating, psychosis, mania, addiction words) sticks for
+  the chat and adds a "see a professional, never praise it" note to the
+  prompt; "<someone> committed suicide" is removed before the risk scan;
+  `tidy` drops only one stock sentence. Tests: 237 pass, analyze clean.

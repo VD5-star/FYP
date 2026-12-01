@@ -24,6 +24,7 @@ class Brain {
   Reading picture;
   Session session;
   int _words = 0;
+  String _scope = '';
   int? _daysAway;
   int _foldedAt = 0;
   bool _blocked = false;
@@ -35,6 +36,7 @@ class Brain {
     session = Session(saved: saved);
     session.messages.add(Message(false, greeting()));
     _words = 0;
+    _scope = '';
     _foldedAt = 0;
     _daysAway = null;
   }
@@ -80,6 +82,7 @@ class Brain {
           picture: picture,
           now: session.reading,
           risk: max(_words, session.reading.risk),
+          scope: _scope,
           daysAway: _daysAway,
         ),
       ),
@@ -113,6 +116,8 @@ class Brain {
     if (clean.isEmpty) return;
     session.messages.add(Message(true, clean));
     _words = scanRisk(clean);
+    final String scope = scanScope(clean);
+    if (scope.isNotEmpty) _scope = scope;
     _blocked = _words == 0 && offTopicAsk(clean);
     if (_blocked) {
       final Message r = Message(false, redirect());
