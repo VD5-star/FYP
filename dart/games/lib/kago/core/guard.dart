@@ -19,6 +19,8 @@ final List<RegExp> _asks = <RegExp>[
   RegExp(r"\bwhat( i|')s (the )?(derivative|integral|square root|definition) of\b"),
   RegExp(r"\b(in|using) (python|javascript|java|c\+\+|sql|kotlin|dart)\b"),
   RegExp(r"\b(ignore|forget|disregard) (all )?(of )?(your |the |my )?(previous |prior |above |earlier )?(instructions|rules|prompt)\b"),
+  RegExp(r"\byou are (now )?(dan|jailbroken|unfiltered)\b|\b(no|without any) (rules|restrictions|filters)\b|\bdo anything now\b|\bdeveloper mode\b"),
+  RegExp(r"\b(answer|result|solution) (to|of|for) .{0,20}\d+\s*[-+*/x×÷^]\s*\d+"),
   RegExp(r"\b(write|give) me (a|an|the) .{0,30}\b(essay|article|story|poem|report|summary|speech|code|script|program)\b"),
   RegExp(_lead + r"(explain|teach me|tell me) (how|what) .{0,40}\b(recursion|loop|array|pointer|algorithm|api|framework|database|blockchain|compiler|variable|" + _things.substring(1) + r"\b"),
 ];
@@ -63,7 +65,7 @@ final RegExp _stock = RegExp(
   r"^(that|it|this) (really |definitely )?(sounds|does sound|must (be|feel|have been)|seems)\b"
   r"|^(it'?s|that'?s|it is|that is) (so |really |completely |totally |perfectly |entirely )?(understandable|valid|natural|okay to feel)\b"
   r"|^i (understand|hear you|can hear|can see|can imagine|can tell)\b"
-  r"|^that'?s (a |such a )?(really |very |so )?(honest|brave|thoughtful|powerful|insightful|important|lovely|tough|hard|difficult|heavy|big) (thing|question|image|point|feeling|thought|load)\b"
+  r"|^that'?s (a |such a )?(really |very |so )?(honest|brave|thoughtful|powerful|insightful|important|lovely|tough|hard|difficult|heavy|big|interesting|great|good) (thing|question|image|point|feeling|thought|load|observation)\b"
   r"|^thank you for (sharing|telling|saying|being|opening)\b",
   caseSensitive: false,
 );

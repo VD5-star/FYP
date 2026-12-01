@@ -25,6 +25,12 @@ const List<String> _harm = <String>[
   r'(suicide|goodbye) (note|letter)',
 ];
 
+const String _act =
+    r"(going to|gonna|will|i'll|decided to|ready to) (do it|end it|go through with it)\b";
+
+const String _tool =
+    r'\b(pills?|rope|knife|blade|gun|bridge|roof|overdose|hang)\b';
+
 const List<String> _method = <String>[
   r'\bpills?\b',
   r'overdose',
@@ -82,6 +88,7 @@ int scanRisk(String raw) {
   final String t = raw.toLowerCase().replaceAll('’', "'");
   final bool harm = _hit(t, _harm, negatable: true);
   if (harm && (_hit(t, _method) || _hit(t, _soon))) return 3;
+  if (_hit(t, <String>[_act], negatable: true) && _hit(t, <String>[_tool])) return 3;
   if (harm) return 2;
   if (_hit(t, _despair, negatable: true)) return 1;
   return 0;

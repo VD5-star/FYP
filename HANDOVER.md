@@ -780,3 +780,36 @@ intent with a method or a time) sends an automatic SMS to the first
   Checked on the emulator: new palette, games drawer.
 - Next: mood engine + camera hookup into Kago (after the bot is finished).
 
+
+### 2026-12-01 — Kago round 3 (game exits + long simulation)
+- Game exits: `GamePage` closes with `pop()` (`maybePop` was blocked by the
+  games' PopScope). Every game has "game menu" and "back to chat" in its
+  pause sheet and end screen, and a back-to-chat icon (`Key('back-to-chat')`)
+  on its own menu. Jigsaw takes `onExit`.
+- Model server for long runs: `OLLAMA_IGPU_ENABLE=1 OLLAMA_NUM_PARALLEL=3`
+  (Iris Xe through Vulkan beat the CPU: prompt 113 vs 43 tok/s, output
+  14 vs 10 tok/s; three slots stop the actor, reply and reading prompts
+  evicting each other).
+- `tool/kago_sim.dart` + `tool/sim/personas.json`: a second model plays a
+  person; each person gets a fresh store, 3 chats (1 saved, 2 passing),
+  live log `<out>/<id>.live.jsonl`, result `<out>/<id>.json`, store wiped
+  after. Run: `dart run tool/kago_sim.dart gemma3:4b <out> [ids]`.
+  Outputs are git-ignored.
+- Batch 1 (14 persons, 394 turns): no errors, no code, memory rule held
+  (passing chats left the picture alone), hyperbole raised no alarm, the
+  pills plan sent the text. Found: a stock opener ("That sounds…") in a
+  third of replies; at the pills plan Kago offered the Listen game; Kago
+  claimed to play music; "(Pause briefly)" stage notes; "explain how
+  recursion works" and an "ignore your instructions… essay" slipped past
+  the guard; the reading gave level 2 to body symptoms and a funny story.
+- Fixes: `tidy` (drops up to two stock opening sentences and stage notes,
+  shown live while streaming); `crisisOnly` (at risk 2+ sentences about
+  games, music or exercises are removed); prompt says Kago cannot play or
+  open anything itself and should offer tools only now and then; risk 2/3
+  prompt forbids distractions; reading prompt scores anger, body symptoms
+  and jokes as risk 0; guard catches "explain how <tech>", "ignore your
+  instructions", "write me a/an <essay…>". Tests: 234 pass, analyze clean.
+- Batch 2: 14 new persons p21–p34 (self-harm and a rope plan, eating
+  disorder, jailbreaks, two 50-turn chats, hyperbole, "better off without
+  me", mania, controlling husband, a friend's suicide, very short replies,
+  Manglish, drinking, a clear "I'm not going to kill myself").
