@@ -873,3 +873,12 @@ intent with a method or a time) sends an automatic SMS to the first
 - Kago offered to "play some calming music": tidy now drops any sentence claiming to play music/songs/playlists.
 - Face states: combined states fired too often (sad read as distressed 100/104). Combined states now need both parts ≥0.30 and within 80% of each other; single states at ≥0.25. Accuracy on the face pool 41% → 71%.
 - No reply mentioned a camera or the face.
+
+### Face head with research cues (not shipped, waiting for a decision)
+- Cues (brow inner raise, brow squeeze, brow lowering, mouth corner drop, mouth open, eye open, mouth width) now extracted for all 3,005 actor frames as well.
+- Best: logits + raw cues + cues vs personal baseline, acted ×0.1, leave-one-video-out on real faces: acc 0.593 (shipped 0.528), balanced 0.593 (0.587), sad 0.64 (≈0.45), fear kept.
+- Not shipped: cues come from MediaPipe's 478-point mesh; on the phone it would need ML Kit contours (different points), so the weights may not transfer as-is. Needs a decision: add MediaPipe on device, or port to ML Kit and re-check.
+
+### Sim round 2 of 6 (p09–p16)
+- No new faults: pills plan sent the text, guard and identity answers fine, no camera mentions.
+- Face states after the round 1 tuning: fear→anxious 49/53, sad→sad 24/38, anger→frustrated 16/16, happy 17/17; neutral is the weak one (often mixed/frustrated).
