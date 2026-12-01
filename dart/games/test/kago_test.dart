@@ -12,6 +12,7 @@ import 'package:psybot_games/kago/core/safety.dart';
 import 'package:psybot_games/kago/core/store.dart';
 import 'package:psybot_games/kago/ui/app.dart';
 import 'package:psybot_games/kago/ui/chat.dart';
+import 'package:psybot_games/kago/ui/face.dart';
 import 'package:psybot_games/kago/ui/onboarding.dart';
 
 class FakeLlm implements Llm {
@@ -177,6 +178,19 @@ void main() {
       final Brain b = Brain(llm: llm, store: tempStore(), profile: adult())..start();
       await b.send('I feel stuck').drain<void>();
       expect(b.session.messages.last.text.contains('```'), isFalse);
+    });
+  });
+
+  group('face watch', () {
+    test('maps upright points back to the sensor', () {
+      expect(sensorPoint(10, 20, 640, 480, 0), <int>[10, 20]);
+      expect(sensorPoint(10, 20, 640, 480, 90), <int>[20, 469]);
+      expect(sensorPoint(10, 20, 640, 480, 180), <int>[629, 459]);
+      expect(sensorPoint(10, 20, 640, 480, 270), <int>[619, 10]);
+    });
+
+    test('says nothing before it has seen a face', () {
+      expect(FaceWatch.instance.note, '');
     });
   });
 

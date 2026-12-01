@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../core/shell.dart';
+import 'face.dart';
 import 'music.dart';
 import 'palette.dart';
 
@@ -12,9 +13,11 @@ class GamesMenu extends StatelessWidget {
     if (s != null && s.isEndDrawerOpen) s.closeEndDrawer();
     final NavigatorState nav = Navigator.of(context);
     await Player.instance.release();
+    await FaceWatch.instance.stop();
     await nav.push(
       MaterialPageRoute<void>(builder: (_) => GamePage(entry: e)),
     );
+    await FaceWatch.instance.start();
   }
 
   @override

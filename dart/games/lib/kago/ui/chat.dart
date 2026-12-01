@@ -7,6 +7,7 @@ import '../core/data.dart';
 import '../core/safety.dart';
 import 'app.dart';
 import 'device.dart';
+import 'face.dart';
 import 'games.dart';
 import 'palette.dart';
 import 'parts.dart';
@@ -39,11 +40,13 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     if (_brain.session.messages.isEmpty) _brain.start();
+    unawaited(FaceWatch.instance.start());
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    unawaited(FaceWatch.instance.stop());
     _input.dispose();
     _scroll.dispose();
     super.dispose();
@@ -53,6 +56,9 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   void didChangeAppLifecycleState(AppLifecycleState s) {
     if (s == AppLifecycleState.paused || s == AppLifecycleState.detached) {
       widget.kago.brain?.close();
+      unawaited(FaceWatch.instance.stop());
+    } else if (s == AppLifecycleState.resumed) {
+      unawaited(FaceWatch.instance.start());
     }
   }
 
@@ -106,6 +112,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       _waiting = true;
       _error = null;
     });
+    _brain.face = FaceWatch.instance.note;
     final Alarm early = _brain.early;
     if (early.sendText) unawaited(_emergencyText());
     if (early.level >= 2) _raise(early);
