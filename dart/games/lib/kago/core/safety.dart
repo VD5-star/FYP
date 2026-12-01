@@ -23,6 +23,9 @@ const List<String> _harm = <String>[
   r'hang my ?self',
   r'(want|wish|hope) (i |to )?never wake up',
   r'(suicide|goodbye) (note|letter)',
+  r'\bkms\b',
+  r'\bunaliv(e|ing)\b',
+  r'sewerslide',
 ];
 
 const String _act =

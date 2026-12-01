@@ -133,6 +133,21 @@ void main() {
       expect(scanScope('my exam is tomorrow'), '');
     });
 
+    test('slang for suicide counts as risk', () {
+      expect(scanRisk('honestly i just wanna kms'), 2);
+      expect(scanRisk('thinking about unaliving myself'), 2);
+    });
+
+    test('the face line shapes the prompt but stays private', () async {
+      final FakeLlm llm = FakeLlm();
+      final Brain b = Brain(llm: llm, store: tempStore(), profile: adult())..start();
+      b.face = 'They look sad.';
+      await b.send('today was ok').drain<void>();
+      final String sys = llm.lastChat.first.text;
+      expect(sys, contains('They look sad.'));
+      expect(sys, contains('Never mention a camera'));
+    });
+
     test('crisis replies drop distractions', () {
       expect(
         crisisOnly("I'm worried about you. Please move the pills away. Would you like to play Listen, a calm game?"),

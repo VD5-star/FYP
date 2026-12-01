@@ -60,8 +60,12 @@ class FaceReading {
     required this.emotions,
     required this.levels,
     required this.frames,
+    required this.state,
+    required this.shift,
   });
 
+  final String state;
+  final String shift;
   final String emotion;
   final double confidence;
   final Map<String, double> emotions;
@@ -77,18 +81,15 @@ class FaceReading {
     },
     'levels': levels,
     'frames': frames,
+    'state': state,
+    'shift': shift,
   };
 
   String get note {
-    final List<String> rest = <String>[
-      for (final MapEntry<String, double> e in emotions.entries)
-        if (e.key != emotion && e.key != 'neutral' && e.value >= 0.2) e.key,
-    ];
-    final String main = emotion == 'neutral'
-        ? 'mostly calm or neutral'
-        : 'mostly $emotion';
-    final String also = rest.isEmpty ? '' : ', some ${rest.join(' and ')}';
-    return 'Their face lately looks $main$also.';
+    final String trend = shift == 'steady'
+        ? ''
+        : ' Their mood has been $shift over the last half minute.';
+    return 'They look ${states[state]}$trend';
   }
 }
 
@@ -96,9 +97,9 @@ double _round(double v) => double.parse(v.toStringAsFixed(3));
 
 class FaceReader {
   FaceReader({
-    this.window = const Duration(seconds: 6),
+    this.window = const Duration(seconds: 30),
     this.neutralWeight = 2.0,
-    this.minFrames = 4,
+    this.minFrames = 8,
     this.minFace = 60,
     this.maxTurn = 35,
   });
@@ -151,7 +152,17 @@ class FaceReader {
     for (final String e in emotions) {
       if (share[e]! > share[top]!) top = e;
     }
+    final int half = _shots.length ~/ 2;
+    final double early = _tone(_shots.sublist(0, half));
+    final double late = _tone(_shots.sublist(half));
+    final String shift = late - early > 0.15
+        ? 'brightening'
+        : early - late > 0.15
+        ? 'darkening'
+        : 'steady';
     return FaceReading(
+      state: stateOf(share),
+      shift: shift,
       emotion: top,
       confidence: share[top]!,
       emotions: share,
@@ -159,6 +170,50 @@ class FaceReader {
       frames: _shots.length,
     );
   }
+}
+
+double _tone(List<Shot> shots) {
+  if (shots.isEmpty) return 0;
+  double t = 0;
+  for (final Shot s in shots) {
+    t +=
+        s.probs['happy']! -
+        s.probs['sad']! -
+        s.probs['fear']! -
+        s.probs['anger']! * 0.7 -
+        s.probs['disgust']! * 0.5;
+  }
+  return t / shots.length;
+}
+
+const Map<String, String> states = <String, String>{
+  'calm': 'calm.',
+  'happy': 'happy and at ease.',
+  'sad': 'sad.',
+  'anxious': 'anxious or on edge.',
+  'distressed': 'distressed, sad and scared together.',
+  'frustrated': 'frustrated or annoyed.',
+  'upset': 'upset, hurt and angry together.',
+  'tense': 'tense, scared and angry together.',
+  'flat': 'flat and withdrawn, with little expression.',
+  'mixed': 'mixed, with no clear feeling.',
+};
+
+String stateOf(Map<String, double> s) {
+  final double sad = s['sad']!;
+  final double fear = s['fear']! + s['surprise']! * 0.5;
+  final double anger = s['anger']! + s['disgust']!;
+  final double happy = s['happy']!;
+  if (sad >= 0.18 && fear >= 0.18) return 'distressed';
+  if (sad >= 0.18 && anger >= 0.18) return 'upset';
+  if (fear >= 0.18 && anger >= 0.18) return 'tense';
+  if (happy >= 0.35) return 'happy';
+  if (sad >= 0.3) return 'sad';
+  if (fear >= 0.3) return 'anxious';
+  if (anger >= 0.3) return 'frustrated';
+  if (s['neutral']! >= 0.75 && happy < 0.04) return 'flat';
+  if (s['neutral']! >= 0.5) return 'calm';
+  return 'mixed';
 }
 
 Map<String, double> levelsFrom(Map<String, double> s) {

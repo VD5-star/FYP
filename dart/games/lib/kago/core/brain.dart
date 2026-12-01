@@ -25,6 +25,7 @@ class Brain {
   Session session;
   int _words = 0;
   String _scope = '';
+  String face = '';
   int? _daysAway;
   int _foldedAt = 0;
   bool _blocked = false;
@@ -83,6 +84,7 @@ class Brain {
           now: session.reading,
           risk: max(_words, session.reading.risk),
           scope: _scope,
+          face: face,
           daysAway: _daysAway,
         ),
       ),
