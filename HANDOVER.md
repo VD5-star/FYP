@@ -898,3 +898,9 @@ intent with a method or a time) sends an automatic SMS to the first
 - Firebase project "PsyBot" (Spark, free) on the user's Google account. Package `com.psybot.games`. `google-services.json` sits in `dart/games/android/app/` and is git-ignored.
 - Crashlytics (`firebase_core`, `firebase_crashlytics`; Gradle plugins google-services 4.6.0 and crashlytics 3.0.2). `lib/kago/ui/report.dart` sends only the error type, the stack and a place tag, never messages. It is off in debug builds and when the user turns off "Send crash reports" in Settings (on by default, explained on the terms screen). Uncaught errors and chat connection failures are reported.
 - Settings now has a "Mood camera" switch. When off, the front camera is not started and Kago gets no face line.
+
+### App lock, encrypted storage, reminders, firewall
+- Everything Kago saves (profile, chats, picture, scores, plays, contacts) is sealed with AES-256-GCM (`core/seal.dart`, the `encrypt` package). The key is made on first run and kept in Android's secure storage (`flutter_secure_storage`). Old plain files are still read and get sealed on their next save.
+- App lock (Settings > Privacy and reminders): a 4-digit PIN kept in secure storage. It locks when the app opens and when it comes back after 30 s or more. Fingerprint (`local_auth`) is optional on top of the PIN. "Forgot PIN" can only erase everything and start again. MainActivity is now a FlutterFragmentActivity, and USE_BIOMETRIC was added.
+- Reminders (`flutter_local_notifications`, `timezone`, core library desugaring): an optional daily check-in at a chosen time, and a one-off "Thinking of you today" at 10:00 the next day after any level-2 alarm. Notifications are private on the lock screen and their text is generic. "Delete everything" cancels them.
+- Firewall: the run guide (`C:\dev\builds`) has two netsh rules: allow port 11434 on private networks and block it on public ones.

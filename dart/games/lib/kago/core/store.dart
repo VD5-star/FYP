@@ -2,11 +2,19 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'data.dart';
+import 'seal.dart';
 
 class Store {
-  Store(this.root);
+  Store(this.root, {this.seal});
 
   final Directory root;
+  final Seal? seal;
+
+  Object? _decode(File f) {
+    final String raw = f.readAsStringSync();
+    final Seal? s = seal;
+    return jsonDecode(s == null ? raw : s.open(raw));
+  }
 
   File _file(String name) => File('${root.path}/$name');
   Directory get _chats => Directory('${root.path}/chats');
@@ -15,7 +23,7 @@ class Store {
     final File f = _file(name);
     if (!f.existsSync()) return null;
     try {
-      return jsonDecode(f.readAsStringSync());
+      return _decode(f);
     } catch (_) {
       return null;
     }
@@ -25,7 +33,8 @@ class Store {
     final File f = _file(name);
     f.parent.createSync(recursive: true);
     final File tmp = File('${f.path}.tmp');
-    tmp.writeAsStringSync(jsonEncode(value), flush: true);
+    final String text = jsonEncode(value);
+    tmp.writeAsStringSync(seal?.close(text) ?? text, flush: true);
     tmp.renameSync(f.path);
   }
 
@@ -96,7 +105,7 @@ class Store {
     for (final FileSystemEntity f in _chats.listSync()) {
       if (f is! File || !f.path.endsWith('.json')) continue;
       try {
-        final Object? j = jsonDecode(f.readAsStringSync());
+        final Object? j = _decode(f);
         if (j is Map) out.add(Session.fromJson(j.cast<String, Object?>()));
       } catch (_) {}
     }

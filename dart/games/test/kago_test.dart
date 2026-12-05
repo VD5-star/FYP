@@ -9,6 +9,7 @@ import 'package:psybot_games/kago/core/guard.dart';
 import 'package:psybot_games/kago/core/llm.dart';
 import 'package:psybot_games/kago/core/prompts.dart' as prompts;
 import 'package:psybot_games/kago/core/safety.dart';
+import 'package:psybot_games/kago/core/seal.dart';
 import 'package:psybot_games/kago/core/store.dart';
 import 'package:psybot_games/kago/ui/app.dart';
 import 'package:psybot_games/kago/ui/chat.dart';
@@ -177,6 +178,33 @@ void main() {
       expect(p.camera, isFalse);
       expect(p.crashReports, isFalse);
       expect(Profile.fromJson(<String, Object?>{}).camera, isTrue);
+    });
+
+    test('a sealed store hides the text and still reads old plain files', () {
+      final Directory d = Directory.systemTemp.createTempSync('kago_seal');
+      addTearDown(() => d.deleteSync(recursive: true));
+      File('${d.path}/profile.json').writeAsStringSync(jsonEncode(adult().toJson()));
+      final Store st = Store(d, seal: Seal(Seal.newKey()));
+      expect(st.profile()!.nickname, 'Sam');
+      st.saveProfile(adult());
+      final String raw = File('${d.path}/profile.json').readAsStringSync();
+      expect(raw, startsWith(sealMark));
+      expect(raw, isNot(contains('Sam')));
+      expect(st.profile()!.nickname, 'Sam');
+      expect(Store(d, seal: Seal(Seal.newKey())).profile(), isNull);
+    });
+
+    test('lock settings survive a save', () {
+      final Profile p = Profile.fromJson(
+        (adult()
+              ..lock = true
+              ..fingerprint = true
+              ..remindAt = 1230)
+            .toJson(),
+      );
+      expect(p.lock && p.fingerprint, isTrue);
+      expect(p.remindAt, 1230);
+      expect(Profile.fromJson(<String, Object?>{}).remindAt, -1);
     });
 
     test('no game button in a crisis and no follow-up for a blink', () async {
@@ -464,6 +492,31 @@ void main() {
       expect(find.textContaining('Sam'), findsWidgets);
       expect(k.store.profile()!.age, 21);
       expect(t.takeException(), isNull);
+    });
+
+    testWidgets('a locked app shows the PIN pad and can be erased', (
+      WidgetTester t,
+    ) async {
+      phone(t);
+      final Store s = tempStore()..saveProfile(adult()..lock = true);
+      final Kago k = Kago(s, makeLlm: (_) => FakeLlm());
+      await t.pumpWidget(KagoApp(kago: k));
+      await t.pump();
+      expect(find.text('PsyBot is locked'), findsOneWidget);
+      for (final String d in <String>['1', '2', '3', '4']) {
+        await t.tap(find.byKey(Key('pin-$d')));
+        await t.pump();
+      }
+      await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
+      await t.pump();
+      expect(find.text('That PIN is not right. Try again.'), findsOneWidget);
+      await t.tap(find.byKey(const Key('forgot-pin')));
+      await t.pump();
+      await t.tap(find.byKey(const Key('erase-all')));
+      await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
+      await t.pumpAndSettle();
+      expect(find.byType(Onboarding), findsOneWidget);
+      expect(s.profile(), isNull);
     });
 
     testWidgets('chat replies and shows the call card on risk', (

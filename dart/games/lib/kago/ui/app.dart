@@ -10,8 +10,11 @@ import 'chat.dart';
 import 'device.dart';
 import 'onboarding.dart';
 import 'face.dart';
+import 'lock.dart';
+import 'nudge.dart';
 import 'palette.dart';
 import 'report.dart';
+import 'vault.dart';
 
 typedef LlmMaker = Llm Function(Profile p);
 
@@ -20,6 +23,7 @@ Llm ollamaFor(Profile p) => Ollama(server: p.server, model: p.model);
 class Kago extends ChangeNotifier {
   Kago(this.store, {this.makeLlm = ollamaFor}) : profile = store.profile() {
     final Profile? p = profile;
+    locked = p?.lock ?? false;
     if (p != null) brain = Brain(llm: makeLlm(p), store: store, profile: p);
   }
 
@@ -27,6 +31,18 @@ class Kago extends ChangeNotifier {
   final LlmMaker makeLlm;
   Profile? profile;
   Brain? brain;
+  bool locked = false;
+
+  void lock() {
+    if (!(profile?.lock ?? false) || locked) return;
+    locked = true;
+    notifyListeners();
+  }
+
+  void unlock() {
+    locked = false;
+    notifyListeners();
+  }
 
   Palette get palette =>
       (profile?.dark ?? true) ? Palette.night : Palette.day;
@@ -56,6 +72,8 @@ class Kago extends ChangeNotifier {
   void wipe() {
     brain?.session = Session();
     store.wipe();
+    locked = false;
+    Nudge.stopAll();
     profile = null;
     brain = null;
     notifyListeners();
@@ -66,6 +84,7 @@ class Kago extends ChangeNotifier {
     if (p == null) return;
     FaceWatch.instance.allowed = p.camera;
     Report.allow(p.crashReports);
+    Nudge.daily(p.remindAt);
   }
 
   void changed() => notifyListeners();
@@ -80,19 +99,41 @@ class KagoApp extends StatefulWidget {
   State<KagoApp> createState() => _KagoAppState();
 }
 
-class _KagoAppState extends State<KagoApp> {
+class _KagoAppState extends State<KagoApp> with WidgetsBindingObserver {
   Kago? _kago;
+  DateTime? _away;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _kago = widget.kago;
     if (_kago == null) _boot();
   }
 
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState s) {
+    if (s == AppLifecycleState.paused) {
+      _away = DateTime.now();
+    } else if (s == AppLifecycleState.resumed) {
+      final DateTime? a = _away;
+      _away = null;
+      if (a != null && DateTime.now().difference(a).inSeconds >= 30) {
+        _kago?.lock();
+      }
+    }
+  }
+
   Future<void> _boot() async {
     final String base = await Device.files() ?? Directory.systemTemp.path;
-    final Kago k = Kago(Store(Directory('$base/kago')));
+    await Nudge.start();
+    final Kago k = Kago(Store(Directory('$base/kago'), seal: await Vault.seal()));
     k.apply();
     if (mounted) setState(() => _kago = k);
   }
@@ -113,8 +154,16 @@ class _KagoAppState extends State<KagoApp> {
             title: 'PsyBot',
             debugShowCheckedModeBanner: false,
             theme: p.theme(),
-            builder: (BuildContext c, Widget? child) =>
-                Hue(palette: p, child: child ?? const SizedBox()),
+            builder: (BuildContext c, Widget? child) => Hue(
+              palette: p,
+              child: Stack(
+                children: <Widget>[
+                  child ?? const SizedBox(),
+                  if (k.locked && k.profile != null)
+                    Positioned.fill(child: LockScreen(kago: k)),
+                ],
+              ),
+            ),
             home: k.profile == null
                 ? Onboarding(kago: k)
                 : ChatScreen(kago: k),

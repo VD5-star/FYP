@@ -27,6 +27,9 @@ class Profile {
     this.dark = true,
     this.camera = true,
     this.crashReports = true,
+    this.lock = false,
+    this.fingerprint = false,
+    this.remindAt = -1,
     this.server = defaultServer,
     this.model = defaultModel,
   });
@@ -45,6 +48,9 @@ class Profile {
   bool dark;
   bool camera;
   bool crashReports;
+  bool lock;
+  bool fingerprint;
+  int remindAt;
   String server;
   String model;
 
@@ -65,6 +71,9 @@ class Profile {
     'dark': dark,
     'camera': camera,
     'crashReports': crashReports,
+    'lock': lock,
+    'fingerprint': fingerprint,
+    'remindAt': remindAt,
     'server': server,
     'model': model,
   };
@@ -78,6 +87,9 @@ class Profile {
     dark: j['dark'] as bool? ?? true,
     camera: j['camera'] as bool? ?? true,
     crashReports: j['crashReports'] as bool? ?? true,
+    lock: j['lock'] as bool? ?? false,
+    fingerprint: j['fingerprint'] as bool? ?? false,
+    remindAt: (j['remindAt'] as num?)?.toInt() ?? -1,
     server: j['server'] as String? ?? defaultServer,
     model: j['model'] as String? ?? defaultModel,
   );

@@ -12,6 +12,7 @@ import 'device.dart';
 import 'face.dart';
 import 'games.dart';
 import 'palette.dart';
+import 'nudge.dart';
 import 'parts.dart';
 import 'report.dart';
 import 'side.dart';
@@ -173,6 +174,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     final bool show = a.level >= 2 || (a.level == 1 && !person);
     if (!show) return;
     if (a.level <= _alarm.level && _alarmShown) return;
+    if (a.level >= 2 && _alarm.level < 2) Nudge.checkIn();
     setState(() {
       _alarm = a;
       _alarmShown = true;

@@ -4,8 +4,10 @@ import '../core/data.dart';
 import 'app.dart';
 import 'device.dart';
 import 'face.dart';
+import 'nudge.dart';
 import 'palette.dart';
 import 'parts.dart';
+import 'vault.dart';
 
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key, required this.kago, required this.onWiped});
@@ -65,6 +67,102 @@ class _SettingsScreenState extends State<SettingsScreen> {
       setState(() => _check = ok ? 'Connected.' : 'Not reachable, or the model is missing.');
     }
   }
+
+  Future<String?> _askPin() async {
+    final TextEditingController a = TextEditingController();
+    final TextEditingController b = TextEditingController();
+    final String? pin = await showDialog<String>(
+      context: context,
+      builder: (BuildContext c) => AlertDialog(
+        title: const Text('Choose a 4-digit PIN'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            TextField(
+              key: const Key('pin-new'),
+              controller: a,
+              obscureText: true,
+              maxLength: 4,
+              keyboardType: TextInputType.number,
+              decoration: const InputDecoration(labelText: 'PIN'),
+            ),
+            TextField(
+              key: const Key('pin-again'),
+              controller: b,
+              obscureText: true,
+              maxLength: 4,
+              keyboardType: TextInputType.number,
+              decoration: const InputDecoration(labelText: 'PIN again'),
+            ),
+          ],
+        ),
+        actions: <Widget>[
+          TextButton(onPressed: () => Navigator.pop(c), child: const Text('Cancel')),
+          TextButton(
+            key: const Key('pin-save'),
+            onPressed: () => Navigator.pop(c, a.text == b.text ? a.text : ''),
+            child: const Text('Save'),
+          ),
+        ],
+      ),
+    );
+    a.dispose();
+    b.dispose();
+    if (pin == null) return null;
+    if (!RegExp(r'^\d{4}$').hasMatch(pin)) {
+      _say('The two PINs must match and be 4 digits.');
+      return null;
+    }
+    return pin;
+  }
+
+  Future<void> _lock(bool on) async {
+    if (on) {
+      final String? pin = await _askPin();
+      if (pin == null) return;
+      await Vault.setPin(pin);
+    } else {
+      await Vault.clearPin();
+      _p.fingerprint = false;
+    }
+    _p.lock = on;
+    widget.kago.saveProfile();
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _finger(bool on) async {
+    if (on) {
+      if (!await Vault.canFingerprint()) {
+        _say('This phone has no fingerprint set up.');
+        return;
+      }
+      if (!await Vault.fingerprint()) return;
+    }
+    _p.fingerprint = on;
+    widget.kago.saveProfile();
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _remind(bool on) async {
+    int at = -1;
+    if (on) {
+      final TimeOfDay? t = await showTimePicker(
+        context: context,
+        initialTime: const TimeOfDay(hour: 20, minute: 0),
+      );
+      if (t == null) return;
+      if (!await Nudge.ask()) {
+        _say('Allow notifications for PsyBot in the phone settings first.');
+        return;
+      }
+      at = t.hour * 60 + t.minute;
+    }
+    _p.remindAt = at;
+    widget.kago.saveProfile();
+    if (mounted) setState(() {});
+  }
+
+  String _clock(int m) => TimeOfDay(hour: m ~/ 60, minute: m % 60).format(context);
 
   Future<void> _textConsent(bool on) async {
     if (on && widget.kago.store.contacts().isEmpty) {
@@ -268,6 +366,42 @@ class _SettingsScreenState extends State<SettingsScreen> {
           title: const Body('Send crash reports'),
           subtitle: const Body(
             'When the app breaks, send a technical error report. Never your messages.',
+            faint: true,
+            size: 14,
+          ),
+        ),
+        const Label('Privacy and reminders'),
+        SwitchListTile(
+          key: const Key('app-lock'),
+          value: _p.lock,
+          contentPadding: EdgeInsets.zero,
+          onChanged: _lock,
+          title: const Body('App lock'),
+          subtitle: const Body(
+            'Ask for a PIN when PsyBot opens or comes back after half a minute.',
+            faint: true,
+            size: 14,
+          ),
+        ),
+        if (_p.lock)
+          SwitchListTile(
+            key: const Key('fingerprint'),
+            value: _p.fingerprint,
+            contentPadding: EdgeInsets.zero,
+            onChanged: _finger,
+            title: const Body('Unlock with fingerprint'),
+            subtitle: const Body('Optional. The PIN always works too.', faint: true, size: 14),
+          ),
+        SwitchListTile(
+          key: const Key('daily-reminder'),
+          value: _p.remindAt >= 0,
+          contentPadding: EdgeInsets.zero,
+          onChanged: _remind,
+          title: const Body('Daily check-in'),
+          subtitle: Body(
+            _p.remindAt >= 0
+                ? 'A gentle note from Kago every day at ${_clock(_p.remindAt)}.'
+                : 'A gentle note from Kago once a day, at a time you choose.',
             faint: true,
             size: 14,
           ),
