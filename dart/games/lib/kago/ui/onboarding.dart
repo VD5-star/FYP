@@ -14,7 +14,7 @@ Kago is not an emergency service. If you are in danger, call 999.
 
 To understand you better, PsyBot uses the front (face) camera while you talk, to read your mood from your expressions. The pictures are read on the phone and never saved or sent anywhere.
 
-Everything stays on this phone. There is no account and nothing is uploaded. You can delete your chats and everything Kago has learned about you at any time in Settings.
+Your chats stay on this phone. There is no account. The only thing sent is a technical report when the app crashes, which never includes your messages, and you can turn it off in Settings. The mood camera can also be turned off in Settings. You can delete your chats and everything Kago has learned about you at any time in Settings.
 
 PsyBot is part of a university research project. If you agree, anonymous scores (no names, no messages) may be used for that research and are deleted when it ends.
 

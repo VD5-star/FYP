@@ -33,3 +33,4 @@ dart/games/tool/sim/report*.txt
 library/videos/
 dart/games/tool/sim/faces.json
 builds/
+dart/games/android/app/google-services.json

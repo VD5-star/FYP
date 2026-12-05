@@ -9,7 +9,9 @@ import '../core/store.dart';
 import 'chat.dart';
 import 'device.dart';
 import 'onboarding.dart';
+import 'face.dart';
 import 'palette.dart';
+import 'report.dart';
 
 typedef LlmMaker = Llm Function(Profile p);
 
@@ -33,6 +35,7 @@ class Kago extends ChangeNotifier {
     store.saveProfile(p);
     store.saveContacts(contacts);
     profile = p;
+    apply();
     brain = Brain(llm: makeLlm(p), store: store, profile: p)..start();
     notifyListeners();
   }
@@ -42,6 +45,7 @@ class Kago extends ChangeNotifier {
     final Brain? b = brain;
     if (p == null) return;
     store.saveProfile(p);
+    apply();
     if (b != null) {
       b.profile = p;
       b.llm = makeLlm(p);
@@ -55,6 +59,13 @@ class Kago extends ChangeNotifier {
     profile = null;
     brain = null;
     notifyListeners();
+  }
+
+  void apply() {
+    final Profile? p = profile;
+    if (p == null) return;
+    FaceWatch.instance.allowed = p.camera;
+    Report.allow(p.crashReports);
   }
 
   void changed() => notifyListeners();
@@ -82,6 +93,7 @@ class _KagoAppState extends State<KagoApp> {
   Future<void> _boot() async {
     final String base = await Device.files() ?? Directory.systemTemp.path;
     final Kago k = Kago(Store(Directory('$base/kago')));
+    k.apply();
     if (mounted) setState(() => _kago = k);
   }
 

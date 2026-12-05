@@ -893,3 +893,8 @@ intent with a method or a time) sends an automatic SMS to the first
 - Coming back from a game (5 s or more), Kago asks how it went. The next turns know what was played, and Kago may ask once whether a suggested game was tried.
 - The Listen end screen now says "nothing was scored", because the play is kept.
 - The default model is set at build time: `--dart-define=KAGO_MODEL=gemma3:1b` or `gemma3:4b`. APKs go to `C:\dev\builds` (git-ignored). `gemma3:1b` was pulled into Ollama.
+
+### Crash reports, mood camera switch
+- Firebase project "PsyBot" (Spark, free) on the user's Google account. Package `com.psybot.games`. `google-services.json` sits in `dart/games/android/app/` and is git-ignored.
+- Crashlytics (`firebase_core`, `firebase_crashlytics`; Gradle plugins google-services 4.6.0 and crashlytics 3.0.2). `lib/kago/ui/report.dart` sends only the error type, the stack and a place tag, never messages. It is off in debug builds and when the user turns off "Send crash reports" in Settings (on by default, explained on the terms screen). Uncaught errors and chat connection failures are reported.
+- Settings now has a "Mood camera" switch. When off, the front camera is not started and Kago gets no face line.

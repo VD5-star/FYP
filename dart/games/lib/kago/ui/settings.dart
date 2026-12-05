@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../core/data.dart';
 import 'app.dart';
 import 'device.dart';
+import 'face.dart';
 import 'palette.dart';
 import 'parts.dart';
 
@@ -231,6 +232,42 @@ class _SettingsScreenState extends State<SettingsScreen> {
           title: const Body('Help the research'),
           subtitle: Body(
             'Anonymous mood scores, no names or messages. Stored now: $scores.',
+            faint: true,
+            size: 14,
+          ),
+        ),
+        SwitchListTile(
+          key: const Key('camera'),
+          value: _p.camera,
+          contentPadding: EdgeInsets.zero,
+          onChanged: (bool v) async {
+            _p.camera = v;
+            widget.kago.saveProfile();
+            if (!v) {
+              await FaceWatch.instance.stop();
+              FaceWatch.instance.reader.clear();
+            }
+            setState(() {});
+          },
+          title: const Body('Mood camera'),
+          subtitle: const Body(
+            'Let Kago read your mood from the front camera while you talk. Nothing is saved or sent.',
+            faint: true,
+            size: 14,
+          ),
+        ),
+        SwitchListTile(
+          key: const Key('crash-reports'),
+          value: _p.crashReports,
+          contentPadding: EdgeInsets.zero,
+          onChanged: (bool v) {
+            _p.crashReports = v;
+            widget.kago.saveProfile();
+            setState(() {});
+          },
+          title: const Body('Send crash reports'),
+          subtitle: const Body(
+            'When the app breaks, send a technical error report. Never your messages.',
             faint: true,
             size: 14,
           ),

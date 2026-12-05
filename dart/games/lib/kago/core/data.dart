@@ -25,6 +25,8 @@ class Profile {
     this.textConsent = false,
     this.researchConsent = false,
     this.dark = true,
+    this.camera = true,
+    this.crashReports = true,
     this.server = defaultServer,
     this.model = defaultModel,
   });
@@ -41,6 +43,8 @@ class Profile {
   bool textConsent;
   bool researchConsent;
   bool dark;
+  bool camera;
+  bool crashReports;
   String server;
   String model;
 
@@ -59,6 +63,8 @@ class Profile {
     'textConsent': textConsent,
     'researchConsent': researchConsent,
     'dark': dark,
+    'camera': camera,
+    'crashReports': crashReports,
     'server': server,
     'model': model,
   };
@@ -70,6 +76,8 @@ class Profile {
     textConsent: j['textConsent'] as bool? ?? false,
     researchConsent: j['researchConsent'] as bool? ?? false,
     dark: j['dark'] as bool? ?? true,
+    camera: j['camera'] as bool? ?? true,
+    crashReports: j['crashReports'] as bool? ?? true,
     server: j['server'] as String? ?? defaultServer,
     model: j['model'] as String? ?? defaultModel,
   );

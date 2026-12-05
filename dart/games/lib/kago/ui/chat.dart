@@ -13,6 +13,7 @@ import 'face.dart';
 import 'games.dart';
 import 'palette.dart';
 import 'parts.dart';
+import 'report.dart';
 import 'side.dart';
 
 class ChatScreen extends StatefulWidget {
@@ -123,7 +124,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         if (!mounted) return;
         setState(() => _waiting = false);
       }
-    } catch (e) {
+    } catch (e, st) {
+      Report.error(e, st, where: 'chat');
       if (!mounted) return;
       setState(
         () => _error =

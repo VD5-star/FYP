@@ -33,10 +33,14 @@ class FaceWatch {
 
   bool get running => _camera != null;
 
-  String get note => reader.reading?.note ?? '';
+  bool allowed = true;
+
+  String get note => allowed ? reader.reading?.note ?? '' : '';
 
   Future<void> start() async {
-    if (running || _starting || !(Platform.isAndroid || Platform.isIOS)) return;
+    if (!allowed || running || _starting || !(Platform.isAndroid || Platform.isIOS)) {
+      return;
+    }
     _starting = true;
     try {
       final List<CameraDescription> all = await availableCameras();

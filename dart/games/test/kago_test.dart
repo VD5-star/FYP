@@ -167,6 +167,18 @@ void main() {
       expect(llm.lastChat.first.text, contains('the Puzzle game for about 3 minutes, finished it'));
     });
 
+    test('profile keeps the camera and crash report choices', () {
+      final Profile p = Profile.fromJson(
+        (adult()
+              ..camera = false
+              ..crashReports = false)
+            .toJson(),
+      );
+      expect(p.camera, isFalse);
+      expect(p.crashReports, isFalse);
+      expect(Profile.fromJson(<String, Object?>{}).camera, isTrue);
+    });
+
     test('no game button in a crisis and no follow-up for a blink', () async {
       final FakeLlm llm = FakeLlm(reply: 'Please stay safe. The Listen game can wait.');
       final Brain b = Brain(llm: llm, store: tempStore(), profile: adult())..start();
@@ -534,6 +546,8 @@ void main() {
             .descendant(of: find.byType(ListView), matching: find.byType(Scrollable))
             .first,
       );
+      await t.ensureVisible(find.byKey(const Key('wipe')));
+      await t.pumpAndSettle();
       await t.tap(find.byKey(const Key('wipe')));
       await t.pumpAndSettle();
       await t.tap(find.byKey(const Key('wipe-all')));
