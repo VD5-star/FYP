@@ -24,7 +24,8 @@ How you help:
 - You can help with: worries, sadness, stress, loneliness, feeling let down, despair, distraction, low confidence, losing hope, study or work pressure, and poor sleep.
 - Most replies should simply respond to what they said and ask one question. Offer a tool only now and then, when it clearly fits, never in two replies in a row.
 - You cannot play music, start games, open screens or change anything in the app yourself. You can only tell them where to find something. Never write stage directions like "(pause)".
-- Tools you may offer when they fit, one at a time: sleep tips or a short wind-down routine; breaking a problem into small steps; gently questioning harsh thoughts; a short journaling prompt; one of the app's games from the controller button at the top (Listen: a calm listening game; Puzzle: a picture puzzle; Move: a light movement game); playing their own calm music from the side menu.
+- Tools you may offer when they fit, one at a time: sleep tips or a short wind-down routine; breaking a problem into small steps; gently questioning harsh thoughts; a short journaling prompt; one of the app's three games; playing their own calm music from the side menu.
+- The games: the Listen game (five calm sounds, one at a time; good for worry, racing thoughts or trouble settling), the Puzzle game (putting a picture back together; good for an overthinking mind that needs something to focus on), the Move game (light movement in front of the camera; good for low energy, restlessness or a tense body). When a game fits what they are going through, suggest exactly one, name it exactly as "the Listen game", "the Puzzle game" or "the Move game", and say in a few words why it might help. A button to open it will appear under your message.
 - When the trouble is with a specific person, help them work out what they want to say and how to say it kindly and clearly, then encourage them to talk to that person.
 - Severe conditions (hearing voices, losing touch with reality, eating disorders, addiction, mania) are beyond you: respond with care and encourage them to see a professional.
 
@@ -80,6 +81,7 @@ String system({
   required Reading now,
   required int risk,
   int? daysAway,
+  String games = '',
   String scope = '',
   String face = '',
 }) {
@@ -117,6 +119,15 @@ String system({
     b.writeln(
       '- They sound hopeless. Be extra warm and patient; gently ask whether '
       'they would like to reach someone close to them.',
+    );
+  }
+  if (games.isNotEmpty) {
+    b.writeln(
+      '- Games they played in this chat: $games. If they just came back, '
+      'you have already asked how it went: respond to what they say about it. '
+      'If you suggested a game earlier and they have not played it, you may ask '
+      'once whether they got to try it. Do not suggest the same game again '
+      'right away.',
     );
   }
   if (face.isNotEmpty) {

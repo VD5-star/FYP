@@ -149,6 +149,32 @@ void main() {
       expect(sys, contains('Never mention a camera'));
     });
 
+    test('a suggested game shows a play button and is followed up', () async {
+      final FakeLlm llm = FakeLlm(
+        reply: 'Your mind is busy. The Puzzle game might give it one thing to hold.',
+      );
+      final Store st = tempStore();
+      final Brain b = Brain(llm: llm, store: st, profile: adult())..start();
+      await b.send('i keep overthinking everything').drain<void>();
+      expect(b.suggested, 'Puzzle');
+      final String? line = b.played(
+        Play(game: 'Puzzle', seconds: 200, finished: true, detail: '9-piece picture'),
+      );
+      expect(line, contains('finished the Puzzle game'));
+      expect(b.suggested, isNull);
+      expect(st.plays().single.detail, '9-piece picture');
+      await b.send('it was nice actually').drain<void>();
+      expect(llm.lastChat.first.text, contains('the Puzzle game for about 3 minutes, finished it'));
+    });
+
+    test('no game button in a crisis and no follow-up for a blink', () async {
+      final FakeLlm llm = FakeLlm(reply: 'Please stay safe. The Listen game can wait.');
+      final Brain b = Brain(llm: llm, store: tempStore(), profile: adult())..start();
+      await b.send('i want to kill myself').drain<void>();
+      expect(b.suggested, isNull);
+      expect(b.played(Play(game: 'Move', seconds: 2, finished: false)), isNull);
+    });
+
     test('crisis replies drop distractions', () {
       expect(
         crisisOnly("I'm worried about you. Please move the pills away. Would you like to play Listen, a calm game?"),

@@ -5,19 +5,28 @@ import 'face.dart';
 import 'music.dart';
 import 'palette.dart';
 
+Future<GameRun> openGame(BuildContext context, GameEntry e) async {
+  final NavigatorState nav = Navigator.of(context);
+  await Player.instance.release();
+  await FaceWatch.instance.stop();
+  final GameRun run = GameRun(e.title);
+  await nav.push(
+    MaterialPageRoute<void>(builder: (_) => GamePage(entry: e, run: run)),
+  );
+  await FaceWatch.instance.start();
+  return run;
+}
+
 class GamesMenu extends StatelessWidget {
-  const GamesMenu({super.key});
+  const GamesMenu({super.key, this.onPlayed});
+
+  final ValueChanged<GameRun>? onPlayed;
 
   Future<void> _open(BuildContext context, GameEntry e) async {
     final ScaffoldState? s = Scaffold.maybeOf(context);
     if (s != null && s.isEndDrawerOpen) s.closeEndDrawer();
-    final NavigatorState nav = Navigator.of(context);
-    await Player.instance.release();
-    await FaceWatch.instance.stop();
-    await nav.push(
-      MaterialPageRoute<void>(builder: (_) => GamePage(entry: e)),
-    );
-    await FaceWatch.instance.start();
+    final GameRun run = await openGame(context, e);
+    onPlayed?.call(run);
   }
 
   @override

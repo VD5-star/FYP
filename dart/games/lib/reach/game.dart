@@ -22,12 +22,14 @@ class ReachGame extends StatefulWidget {
     this.sound = true,
     this.poseSource,
     this.onClose,
+    this.onDone,
   });
 
   final int? seed;
   final bool sound;
   final PoseSource? poseSource;
   final VoidCallback? onClose;
+  final ValueChanged<String>? onDone;
 
   @override
   State<ReachGame> createState() => ReachGameState();
@@ -115,6 +117,10 @@ class ReachGameState extends State<ReachGame>
     final String before = logic.engine.state.phase;
     final bool wasTracking = logic.tracking;
     logic.step(pose.latest, now);
+    if (logic.engine.state.phase != before && logic.engine.state.phase == finished) {
+      final Summary s = logic.summary();
+      widget.onDone?.call('touched ${s.hits} targets');
+    }
     if (logic.engine.state.phase != before || logic.tracking != wasTracking) {
       setState(() {});
     }

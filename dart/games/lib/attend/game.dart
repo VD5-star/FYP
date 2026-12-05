@@ -49,10 +49,11 @@ SoundBundle buildSoundsJob(double seconds) {
 }
 
 class AttendGame extends StatefulWidget {
-  const AttendGame({super.key, this.seed, this.onExit});
+  const AttendGame({super.key, this.seed, this.onExit, this.onDone});
 
   final int? seed;
   final VoidCallback? onExit;
+  final ValueChanged<String>? onDone;
 
   @override
   State<AttendGame> createState() => _AttendGameState();
@@ -106,7 +107,10 @@ class _AttendGameState extends State<AttendGame>
     _now = elapsed.inMicroseconds / 1e6;
     final String was = logic.page;
     logic.step(dt.clamp(0.0, 0.25), _now);
-    if (logic.page != was) setState(() {});
+    if (logic.page != was) {
+      if (logic.page == pageOver) widget.onDone?.call('listened to all five sounds');
+      setState(() {});
+    }
     _syncAudio();
     if (logic.quitting) {
       logic.quitting = false;
@@ -367,7 +371,7 @@ class _AttendGameState extends State<AttendGame>
                 ),
                 const SizedBox(height: 6),
                 Text(
-                  'nothing was scored, nothing was kept',
+                  'nothing was scored',
                   textAlign: TextAlign.center,
                   style: TextStyle(color: attendLook.faint, fontSize: 15),
                 ),

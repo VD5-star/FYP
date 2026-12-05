@@ -32,3 +32,4 @@ dart/games/tool/sim/out*/
 dart/games/tool/sim/report*.txt
 library/videos/
 dart/games/tool/sim/faces.json
+builds/

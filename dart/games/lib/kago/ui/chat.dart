@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../../core/shell.dart';
+
 import '../core/brain.dart';
 import '../core/data.dart';
 import '../core/safety.dart';
@@ -144,6 +146,26 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     _raise(a);
   }
 
+  Future<void> _play(String title) async {
+    if (_busy) return;
+    final GameEntry e = gameEntries.firstWhere((GameEntry g) => g.title == title);
+    _played(await openGame(context, e));
+  }
+
+  void _played(GameRun run) {
+    if (!mounted) return;
+    setState(
+      () => _brain.played(
+        Play(
+          game: run.title,
+          seconds: run.seconds,
+          finished: run.finished,
+          detail: run.detail,
+        ),
+      ),
+    );
+  }
+
   void _raise(Alarm a) {
     final bool person = _brain.session.reading.personProblem;
     final bool show = a.level >= 2 || (a.level == 1 && !person);
@@ -173,6 +195,19 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     final List<Widget> items = <Widget>[
       for (final Message m in s.messages)
         if (m.text.isNotEmpty) _Bubble(message: m),
+      if (!_busy && _brain.suggested != null)
+        Align(
+          alignment: Alignment.centerLeft,
+          child: Padding(
+            padding: const EdgeInsets.only(left: 14, top: 2, bottom: 6),
+            child: Pill(
+              key: const Key('play-suggested'),
+              label: 'Play ${_brain.suggested}',
+              icon: Icons.sports_esports_outlined,
+              onTap: () => _play(_brain.suggested!),
+            ),
+          ),
+        ),
       if (_waiting) const _Typing(),
       if (_texted != null)
         _Note(
@@ -193,7 +228,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         onNew: newChat,
         onOpen: open,
       ),
-      endDrawer: const GamesMenu(),
+      endDrawer: GamesMenu(onPlayed: _played),
       body: SafeArea(
         child: Column(
           children: <Widget>[

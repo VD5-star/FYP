@@ -26,6 +26,8 @@ class Brain {
   int _words = 0;
   String _scope = '';
   String face = '';
+  final List<Play> _plays = <Play>[];
+  Message? _back;
   int? _daysAway;
   int _foldedAt = 0;
   bool _blocked = false;
@@ -38,6 +40,7 @@ class Brain {
     session.messages.add(Message(false, greeting()));
     _words = 0;
     _scope = '';
+    _plays.clear();
     _foldedAt = 0;
     _daysAway = null;
   }
@@ -45,6 +48,7 @@ class Brain {
   void resume(Session s) {
     close();
     session = s;
+    _plays.clear();
     _words = 0;
     _foldedAt = s.messages.length;
     final DateTime? last = s.last;
@@ -86,6 +90,7 @@ class Brain {
           scope: _scope,
           face: face,
           daysAway: _daysAway,
+          games: <String>[for (final Play p in _plays) p.summary].join('; '),
         ),
       ),
     ];
@@ -100,6 +105,34 @@ class Brain {
   }
 
   bool get blocked => _blocked;
+
+  static final RegExp _offer = RegExp(
+    r'\bthe (listen|puzzle|move) game\b',
+    caseSensitive: false,
+  );
+
+  String? get suggested {
+    if (max(_words, session.reading.risk) >= 2) return null;
+    final List<Message> m = session.messages;
+    if (m.isEmpty || m.last.user || identical(m.last, _back)) return null;
+    final RegExpMatch? hit = _offer.firstMatch(m.last.text);
+    if (hit == null) return null;
+    final String g = hit.group(1)!.toLowerCase();
+    return g[0].toUpperCase() + g.substring(1);
+  }
+
+  String? played(Play p) {
+    store.addPlay(p);
+    if (p.seconds < 5) return null;
+    _plays.add(p);
+    final String line = p.finished
+        ? 'Welcome back! You finished the ${p.game} game. How was that for you?'
+        : 'Welcome back. You gave the ${p.game} game a try. How did it feel?';
+    _back = Message(false, line);
+    session.messages.add(_back!);
+    store.saveSession(session);
+    return line;
+  }
 
   String _shape(String t) =>
       max(_words, session.reading.risk) >= 2 ? crisisOnly(t) : t;

@@ -886,3 +886,10 @@ intent with a method or a time) sends an automatic SMS to the first
 ### Sim round 3 of 6 (p17–p24)
 - Rope plan sent the text; hyperbole ("gonna kill my roommate", "boss will murder me") stayed at no alarm; 50-turn chats held up.
 - Eating disorder: Kago called skipping food "brave" and asked what felt proud about it. Scope note now says never call it brave or ask what feels good about it, and to say plainly it is worried for their health.
+
+### Games inside the chat, and two model builds
+- Kago now suggests one of the three games when it fits (Listen for worry or racing thoughts, Puzzle for overthinking, Move for low energy or a tense body). It names the game as "the X game", and a "Play X" button appears under that message. There is no button during a crisis.
+- Every game played is saved to `plays.json` (game, time, how long, finished or not, detail: pieces, targets touched, all five sounds). "Forget me" clears it.
+- Coming back from a game (5 s or more), Kago asks how it went. The next turns know what was played, and Kago may ask once whether a suggested game was tried.
+- The Listen end screen now says "nothing was scored", because the play is kept.
+- The default model is set at build time: `--dart-define=KAGO_MODEL=gemma3:1b` or `gemma3:4b`. APKs go to `C:\dev\builds` (git-ignored). `gemma3:1b` was pulled into Ollama.

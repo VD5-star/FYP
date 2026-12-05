@@ -76,6 +76,20 @@ class Store {
         s.toJson(),
       ]);
 
+  List<Play> plays() {
+    final Object? v = _read('plays.json');
+    if (v is! List) return <Play>[];
+    return <Play>[
+      for (final Object? p in v)
+        if (p is Map) Play.fromJson(p.cast<String, Object?>()),
+    ];
+  }
+
+  void addPlay(Play p) => _write('plays.json', <Object?>[
+    for (final Play o in plays()) o.toJson(),
+    p.toJson(),
+  ]);
+
   List<Session> sessions() {
     if (!_chats.existsSync()) return <Session>[];
     final List<Session> out = <Session>[];
@@ -109,7 +123,7 @@ class Store {
   }
 
   void forget() {
-    for (final String n in <String>['picture.json', 'scores.json']) {
+    for (final String n in <String>['picture.json', 'scores.json', 'plays.json']) {
       final File f = _file(n);
       if (f.existsSync()) f.deleteSync();
     }

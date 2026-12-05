@@ -116,11 +116,18 @@ CutResult cutJob(CutRequest r) {
 }
 
 class JigsawGame extends StatefulWidget {
-  const JigsawGame({super.key, this.seed, this.sound = true, this.onExit});
+  const JigsawGame({
+    super.key,
+    this.seed,
+    this.sound = true,
+    this.onExit,
+    this.onDone,
+  });
 
   final int? seed;
   final bool sound;
   final VoidCallback? onExit;
+  final ValueChanged<String>? onDone;
 
   @override
   State<JigsawGame> createState() => JigsawGameState();
@@ -259,6 +266,7 @@ class JigsawGameState extends State<JigsawGame>
     logic.step(now, dt);
     if (logic.solvedView() && !_doneShown) {
       _doneShown = true;
+      widget.onDone?.call('${logic.board?.total ?? 0}-piece picture');
       setState(() {});
     }
     if (logic.page == pageGame) _tick.value = _tick.value + 1;

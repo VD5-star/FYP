@@ -30,7 +30,10 @@ class Profile {
   });
 
   static const String defaultServer = 'http://10.0.2.2:11434';
-  static const String defaultModel = 'gemma3:4b';
+  static const String defaultModel = String.fromEnvironment(
+    'KAGO_MODEL',
+    defaultValue: 'gemma3:4b',
+  );
 
   String nickname;
   String name;
@@ -327,5 +330,47 @@ class Score {
               .entries)
         if (e.value is num) '${e.key}': (e.value! as num).toDouble(),
     },
+  );
+}
+
+class Play {
+  Play({
+    required this.game,
+    DateTime? at,
+    required this.seconds,
+    required this.finished,
+    this.detail = '',
+  }) : at = at ?? DateTime.now();
+
+  final String game;
+  final DateTime at;
+  final int seconds;
+  final bool finished;
+  final String detail;
+
+  String get length {
+    if (seconds < 60) return 'under a minute';
+    final int m = (seconds / 60).round();
+    return m == 1 ? 'about a minute' : 'about $m minutes';
+  }
+
+  String get summary =>
+      'the $game game for $length, ${finished ? 'finished it' : 'left before the end'}'
+      '${detail.isEmpty ? '' : ' ($detail)'}';
+
+  Map<String, Object?> toJson() => <String, Object?>{
+    'game': game,
+    'at': at.toIso8601String(),
+    'seconds': seconds,
+    'finished': finished,
+    'detail': detail,
+  };
+
+  static Play fromJson(Map<String, Object?> j) => Play(
+    game: j['game'] as String? ?? '',
+    at: DateTime.tryParse(j['at'] as String? ?? ''),
+    seconds: (j['seconds'] as num?)?.toInt() ?? 0,
+    finished: j['finished'] as bool? ?? false,
+    detail: j['detail'] as String? ?? '',
   );
 }
