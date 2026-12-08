@@ -1,0 +1,175 @@
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+
+import '../core/brain.dart';
+import '../core/data.dart';
+import '../core/llm.dart';
+import '../core/store.dart';
+import 'chat.dart';
+import 'device.dart';
+import 'onboarding.dart';
+import 'face.dart';
+import 'lock.dart';
+import 'nudge.dart';
+import 'palette.dart';
+import 'report.dart';
+import 'vault.dart';
+
+typedef LlmMaker = Llm Function(Profile p);
+
+Llm ollamaFor(Profile p) => Ollama(server: p.server, model: p.model);
+
+class Kago extends ChangeNotifier {
+  Kago(this.store, {this.makeLlm = ollamaFor}) : profile = store.profile() {
+    final Profile? p = profile;
+    locked = p?.lock ?? false;
+    if (p != null) brain = Brain(llm: makeLlm(p), store: store, profile: p);
+  }
+
+  final Store store;
+  final LlmMaker makeLlm;
+  Profile? profile;
+  Brain? brain;
+  bool locked = false;
+
+  void lock() {
+    if (!(profile?.lock ?? false) || locked) return;
+    locked = true;
+    notifyListeners();
+  }
+
+  void unlock() {
+    locked = false;
+    notifyListeners();
+  }
+
+  Palette get palette =>
+      (profile?.dark ?? true) ? Palette.night : Palette.day;
+
+  void welcome(Profile p, List<Contact> contacts) {
+    store.saveProfile(p);
+    store.saveContacts(contacts);
+    profile = p;
+    apply();
+    brain = Brain(llm: makeLlm(p), store: store, profile: p)..start();
+    notifyListeners();
+  }
+
+  void saveProfile() {
+    final Profile? p = profile;
+    final Brain? b = brain;
+    if (p == null) return;
+    store.saveProfile(p);
+    apply();
+    if (b != null) {
+      b.profile = p;
+      b.llm = makeLlm(p);
+    }
+    notifyListeners();
+  }
+
+  void wipe() {
+    brain?.session = Session();
+    store.wipe();
+    locked = false;
+    Nudge.stopAll();
+    profile = null;
+    brain = null;
+    notifyListeners();
+  }
+
+  void apply() {
+    final Profile? p = profile;
+    if (p == null) return;
+    FaceWatch.instance.allowed = p.camera;
+    Report.allow(p.crashReports);
+    Nudge.daily(p.remindAt);
+  }
+
+  void changed() => notifyListeners();
+}
+
+class KagoApp extends StatefulWidget {
+  const KagoApp({super.key, this.kago});
+
+  final Kago? kago;
+
+  @override
+  State<KagoApp> createState() => _KagoAppState();
+}
+
+class _KagoAppState extends State<KagoApp> with WidgetsBindingObserver {
+  Kago? _kago;
+  DateTime? _away;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _kago = widget.kago;
+    if (_kago == null) _boot();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState s) {
+    if (s == AppLifecycleState.paused) {
+      _away = DateTime.now();
+    } else if (s == AppLifecycleState.resumed) {
+      final DateTime? a = _away;
+      _away = null;
+      if (a != null && DateTime.now().difference(a).inSeconds >= 30) {
+        _kago?.lock();
+      }
+    }
+  }
+
+  Future<void> _boot() async {
+    final String base = await Device.files() ?? Directory.systemTemp.path;
+    await Nudge.start();
+    final Kago k = Kago(Store(Directory('$base/kago'), seal: await Vault.seal()));
+    k.apply();
+    if (mounted) setState(() => _kago = k);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final Kago? k = _kago;
+    if (k == null) {
+      return const ColoredBox(color: Color(0xFF0B0C0C));
+    }
+    return ListenableBuilder(
+      listenable: k,
+      builder: (BuildContext context, Widget? _) {
+        final Palette p = k.palette;
+        return Hue(
+          palette: p,
+          child: MaterialApp(
+            title: 'PsyBot',
+            debugShowCheckedModeBanner: false,
+            theme: p.theme(),
+            builder: (BuildContext c, Widget? child) => Hue(
+              palette: p,
+              child: Stack(
+                children: <Widget>[
+                  child ?? const SizedBox(),
+                  if (k.locked && k.profile != null)
+                    Positioned.fill(child: LockScreen(kago: k)),
+                ],
+              ),
+            ),
+            home: k.profile == null
+                ? Onboarding(kago: k)
+                : ChatScreen(kago: k),
+          ),
+        );
+      },
+    );
+  }
+}

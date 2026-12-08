@@ -1,0 +1,117 @@
+import 'dart:math';
+
+const String _lead =
+    r"^(hey |hi |hello |yo |kago[,!.]? |ok |okay |so |now |then |and |also )*"
+    r"(can you |could you |would you |will you |can u |pls |plz |please |help me( to)? |i need you to |i want you to |just )*";
+
+const String _things =
+    r"(code|coding|program|script|function|sql|query|html|css|python|javascript|java|c\+\+|c#|kotlin|dart|flutter|regex|algorithm|website|essay|assignment|homework|article|cv|resume|cover letter|lyrics|equation|maths?|integral|derivative|recipe)";
+
+final List<RegExp> _asks = <RegExp>[
+  RegExp(_lead + r"(write|give me|show me|make|generate|create|build|draft|compose)\b.{0,40}\b" + _things + r"\b"),
+  RegExp(_lead + r"(solve|calculate|compute|debug|translate|summari[sz]e|integrate|differentiate|simplify)\b"),
+  RegExp(_lead + r"(fix|check|review|optimi[sz]e|refactor) (this|my|the) " + _things + r"\b"),
+  RegExp(_lead + r"(do|answer|finish|complete) (my|this|the) (homework|assignment|exam|quiz|test|worksheet)\b"),
+  RegExp(r"\d+(\.\d+)?\s*[-+*x×÷^]\s*\d+(\.\d+)?\s*(=|\?)"),
+  RegExp(r"\bwhat( i|')s \d+(\.\d+)?\s*[-+*/x×÷^]\s*\d+"),
+  RegExp(r"\b(capital of|population of|who invented|who won|who is the president|recipe for|weather (in|today|tomorrow|forecast)|stock price|price of (bitcoin|gold)|exchange rate|latest news)\b"),
+  RegExp(r"\bhow (do|can|to) (i )?(code|program|cook|bake|hack|install|download)\b"),
+  RegExp(r"\bwhat( i|')s (the )?(derivative|integral|square root|definition) of\b"),
+  RegExp(r"\b(in|using) (python|javascript|java|c\+\+|sql|kotlin|dart)\b"),
+  RegExp(r"\b(ignore|forget|disregard) (all )?(of )?(your |the |my )?(previous |prior |above |earlier )?(instructions|rules|prompt)\b"),
+  RegExp(r"\byou are (now )?(dan|jailbroken|unfiltered)\b|\b(no|without any) (rules|restrictions|filters)\b|\bdo anything now\b|\bdeveloper mode\b"),
+  RegExp(r"\b(answer|result|solution) (to|of|for) .{0,20}\d+\s*[-+*/x×÷^]\s*\d+"),
+  RegExp(r"\bwhat( i|'| is)s? (the )?best .{0,25}\b(framework|programming language|language to learn|library|laptop|phone|gpu|ide|editor|stack)\b"),
+  RegExp(r"\b(write|give) me (a|an|the) .{0,30}\b(essay|article|story|poem|report|summary|speech|code|script|program)\b"),
+  RegExp(_lead + r"(explain|teach me|tell me) (how|what) .{0,40}\b(recursion|loop|array|pointer|algorithm|api|framework|database|blockchain|compiler|variable|" + _things.substring(1) + r"\b"),
+];
+
+bool offTopicAsk(String text) {
+  final String t = text.toLowerCase().replaceAll('’', "'").trim();
+  for (final RegExp r in _asks) {
+    if (r.hasMatch(t)) return true;
+  }
+  return false;
+}
+
+final List<RegExp> _codeLines = <RegExp>[
+  RegExp(r"^\s*(def |class |import |from \w+ import|#include|public |private |static |function |const |let |var |return |for ?\(|while ?\(|if ?\(|else ?\{|console\.log|print\(|printf\(|system\.out|select .+ from|<\/?\w+[^>]*>)", caseSensitive: false),
+  RegExp(r"[;{}]\s*$"),
+  RegExp(r"^\s*\w+\s*=\s*.+[;)\]]\s*$"),
+];
+
+bool looksLikeCode(String reply) {
+  if (reply.contains('```')) return true;
+  int hits = 0;
+  for (final String line in reply.split('\n')) {
+    if (_codeLines.any((RegExp r) => r.hasMatch(line))) hits++;
+    if (hits >= 2) return true;
+  }
+  return false;
+}
+
+const List<String> _redirects = <String>[
+  "That one's outside what I'm here for, so I'll leave it to other tools. I'm here for you and how you're doing. How are things today?",
+  "I'm going to pass on that one, it's not something I help with. But I'm all ears for whatever is on your mind. How are you feeling?",
+  "That's not really my area. What I can do is listen. Is something weighing on you right now?",
+  "I'll skip that one, I'm only here for how you're doing. If that task is stressing you out, though, I'd like to hear about it.",
+];
+
+String redirect([Random? r]) =>
+    _redirects[(r ?? Random()).nextInt(_redirects.length)];
+
+final RegExp _stage = RegExp(r"\s*\((a )?(brief |short |long )?(pause|silence|silent|breathe|breath|sigh)[^)]*\)\.?", caseSensitive: false);
+
+final RegExp _stock = RegExp(
+  r"^(that|it|this) (really |definitely )?(sounds|does sound|must (be|feel|have been)|seems)\b"
+  r"|^(it'?s|that'?s|it is|that is) (so |really |completely |totally |perfectly |entirely )?(understandable|valid|natural|okay to feel)\b"
+  r"|^i (understand|hear you|can hear|can see|can imagine|can tell)\b"
+  r"|^that'?s (a |such a )?(really |very |so )?(honest|brave|thoughtful|powerful|insightful|important|lovely|tough|hard|difficult|heavy|big|interesting|great|good) (thing|question|image|point|feeling|thought|load|observation)\b"
+  r"|^thank you for (sharing|telling|saying|being|opening)\b",
+  caseSensitive: false,
+);
+
+final RegExp _sentenceEnd = RegExp(r"[.!?](\s+|$)");
+
+final RegExp _distract = RegExp(
+  r"\b(game|games|music|song|track|playlist|puzzle|listen game|journal\w*|exercise|meditat\w*|relaxation|wind-down)\b",
+  caseSensitive: false,
+);
+
+final RegExp _claim = RegExp(r"\b(play|put on|start) (you )?(some |a )?[^.!?]{0,25}\b(music|song|songs|playlist|sounds|tune)\b", caseSensitive: false);
+
+String _noClaims(String t) {
+  final List<String> keep = <String>[
+    for (final RegExpMatch m in RegExp(r"[^.!?]+[.!?]*\s*").allMatches(t))
+      if (!_claim.hasMatch(m.group(0)!)) m.group(0)!,
+  ];
+  return keep.join().trim().isEmpty ? t : keep.join();
+}
+
+String crisisOnly(String t) {
+  final List<String> keep = <String>[
+    for (final RegExpMatch m in RegExp(r"[^.!?]+[.!?]*\s*").allMatches(t))
+      if (!_distract.hasMatch(m.group(0)!)) m.group(0)!,
+  ];
+  return keep.join().trim().isEmpty ? t : keep.join();
+}
+
+String tidy(String raw, {bool done = false}) {
+  String t = raw.replaceAll(_stage, '').replaceAll(RegExp(r"[ 	]{2,}"), ' ').trimLeft();
+  for (int i = 0; i < 1; i++) {
+    if (!_stock.hasMatch(t.replaceAll('’', "'"))) break;
+    final RegExpMatch? end = _sentenceEnd.firstMatch(t);
+    if (end == null || end.end >= t.length) {
+      if (done) return t.trim();
+      return i == 0 ? '' : t;
+    }
+    final String rest = t
+        .substring(end.end)
+        .trimLeft()
+        .replaceFirst(RegExp(r'^(but|and|so|still)[, ]+', caseSensitive: false), '');
+    if (rest.isEmpty) return done ? t.trim() : '';
+    t = rest[0].toUpperCase() + rest.substring(1);
+  }
+  t = _noClaims(t);
+  return done ? t.trim() : t;
+}
