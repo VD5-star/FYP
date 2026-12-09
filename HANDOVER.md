@@ -921,3 +921,6 @@ intent with a method or a time) sends an automatic SMS to the first
 - Motion: Zoom page transitions; chat bubbles rise in; the "Play X" button pops; game cards drop in one after another; account rows rise in; lock dots shake on a wrong PIN; the lock screen shows the logo.
 - Google Drive backup (You tab, optional), using `google_sign_in` 7, `googleapis` Drive v3 and `extension_google_sign_in_as_googleapis_auth`. Connect, Back up now, Restore, Disconnect. The backup is one file in the hidden appDataFolder of the user's own Drive (scope drive.appdata). `core/backup.dart` packs every saved file, encrypts the bundle with its own AES-GCM key, and on restore re-seals the data with the new phone's key. Nothing goes to our Firebase.
 - Needs console setup before it works on a phone: enable Google sign-in in Firebase Auth (adds the web OAuth client to google-services.json), add the app's SHA-1, enable the Google Drive API, and add test users on the OAuth consent screen.
+
+### Sim round 4 of 6 (p25–p32)
+- No model-only crisis alarms after the cap (rounds 1–3 had 15). "Everyone would be better off without me" (p27) now raises level 2 from the words, as it should. Hyperbole ("dying of embarrassment, kill me now haha") is handled calmly. The 50-turn chat (p25) held up. No new faults to fix.
