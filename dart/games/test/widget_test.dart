@@ -52,7 +52,7 @@ void main() {
       WidgetTester tester,
     ) async {
       setSize(tester, s);
-      await tester.pumpWidget(const MaterialApp(home: Scaffold(body: GamesMenu())));
+      await tester.pumpWidget(const MaterialApp(home: Scaffold(body: GamesPanel())));
       await tester.pump();
       for (final GameEntry e in gameEntries) {
         expect(find.text(e.title), findsOneWidget);
@@ -61,22 +61,32 @@ void main() {
     });
   }
 
-  testWidgets('a card opens its game and back returns home', (
+  testWidgets('a card opens its game behind a loading screen', (
     WidgetTester tester,
   ) async {
     setSize(tester, const Size(412, 860));
-    await tester.pumpWidget(const MaterialApp(home: Scaffold(body: GamesMenu())));
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (BuildContext c) => Scaffold(
+            body: GamesPanel(onPick: (GameEntry e) => openGame(c, e)),
+          ),
+        ),
+      ),
+    );
     await tester.pump();
     await tester.tap(find.text('Listen'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 600));
     expect(find.byType(AttendGame), findsOneWidget);
+    expect(find.byKey(const Key('game-loading')), findsOneWidget);
     final NavigatorState nav = tester.state(find.byType(Navigator));
     nav.pop();
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 600));
+    await tester.pump(const Duration(seconds: 13));
     expect(find.byType(AttendGame), findsNothing);
-    expect(find.byType(GamesMenu), findsOneWidget);
+    expect(find.byType(GamesPanel), findsOneWidget);
   });
 
   final Map<String, Widget Function(VoidCallback)> exits =

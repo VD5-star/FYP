@@ -6,11 +6,12 @@ import '../core/brain.dart';
 import '../core/data.dart';
 import '../core/llm.dart';
 import '../core/store.dart';
-import 'chat.dart';
+import 'home.dart';
 import 'device.dart';
 import 'onboarding.dart';
 import 'face.dart';
 import 'lock.dart';
+import 'logo.dart';
 import 'nudge.dart';
 import 'palette.dart';
 import 'report.dart';
@@ -142,7 +143,10 @@ class _KagoAppState extends State<KagoApp> with WidgetsBindingObserver {
   Widget build(BuildContext context) {
     final Kago? k = _kago;
     if (k == null) {
-      return const ColoredBox(color: Color(0xFF0B0C0C));
+      return const ColoredBox(
+        color: logoGround,
+        child: Center(child: Logo(size: 140)),
+      );
     }
     return ListenableBuilder(
       listenable: k,
@@ -166,7 +170,7 @@ class _KagoAppState extends State<KagoApp> with WidgetsBindingObserver {
             ),
             home: k.profile == null
                 ? Onboarding(kago: k)
-                : ChatScreen(kago: k),
+                : HomeScreen(kago: k),
           ),
         );
       },

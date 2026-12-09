@@ -589,15 +589,23 @@ void main() {
       expect(find.text('hello'), findsOneWidget);
     });
 
-    testWidgets('menu, settings theme and wipe', (WidgetTester t) async {
+    testWidgets('bottom bar, chats sheet, account, settings theme and wipe', (WidgetTester t) async {
       phone(t);
       final Store s = tempStore()..saveProfile(adult());
       final Kago k = Kago(s, makeLlm: (_) => FakeLlm());
       await t.pumpWidget(KagoApp(kago: k));
       await t.pump();
-      await t.tap(find.byKey(const Key('menu')));
+      await t.tap(find.byKey(const Key('nav-chat')));
       await t.pumpAndSettle();
       expect(find.text('SAVED CHATS'), findsOneWidget);
+      expect(find.byKey(const Key('new-passing')), findsOneWidget);
+      await t.tapAt(const Offset(10, 10));
+      await t.pumpAndSettle();
+      await t.tap(find.byKey(const Key('nav-account')));
+      await t.pumpAndSettle();
+      expect(find.text('Talian HEAL  15555'), findsOneWidget);
+      await t.ensureVisible(find.byKey(const Key('open-settings')));
+      await t.pumpAndSettle();
       await t.tap(find.byKey(const Key('open-settings')));
       await t.pumpAndSettle();
       await t.tap(find.byKey(const Key('theme-light')));

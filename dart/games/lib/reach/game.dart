@@ -23,6 +23,7 @@ class ReachGame extends StatefulWidget {
     this.poseSource,
     this.onClose,
     this.onDone,
+    this.onReady,
   });
 
   final int? seed;
@@ -30,6 +31,7 @@ class ReachGame extends StatefulWidget {
   final PoseSource? poseSource;
   final VoidCallback? onClose;
   final ValueChanged<String>? onDone;
+  final VoidCallback? onReady;
 
   @override
   State<ReachGame> createState() => ReachGameState();
@@ -82,8 +84,12 @@ class ReachGameState extends State<ReachGame>
   }
 
   Future<void> _startPose() async {
-    if (!pose.supported) return;
+    if (!pose.supported) {
+      widget.onReady?.call();
+      return;
+    }
     final bool ok = await pose.start();
+    widget.onReady?.call();
     if (!mounted) return;
     setState(() {
       _cameraOn = ok;

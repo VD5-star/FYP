@@ -11,11 +11,11 @@ import 'app.dart';
 import 'device.dart';
 import 'face.dart';
 import 'games.dart';
+import 'logo.dart';
 import 'palette.dart';
 import 'nudge.dart';
 import 'parts.dart';
 import 'report.dart';
-import 'side.dart';
 
 class ChatScreen extends StatefulWidget {
   const ChatScreen({super.key, required this.kago});
@@ -23,10 +23,10 @@ class ChatScreen extends StatefulWidget {
   final Kago kago;
 
   @override
-  State<ChatScreen> createState() => _ChatScreenState();
+  State<ChatScreen> createState() => ChatScreenState();
 }
 
-class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
+class ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   final TextEditingController _input = TextEditingController();
   final ScrollController _scroll = ScrollController();
   bool _busy = false;
@@ -57,11 +57,11 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   }
 
   @override
-  void didChangeAppLifecycleState(AppLifecycleState s) {
-    if (s == AppLifecycleState.paused || s == AppLifecycleState.detached) {
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.paused || state == AppLifecycleState.detached) {
       widget.kago.brain?.close();
       unawaited(FaceWatch.instance.stop());
-    } else if (s == AppLifecycleState.resumed) {
+    } else if (state == AppLifecycleState.resumed && TickerMode.valuesOf(context).enabled) {
       unawaited(FaceWatch.instance.start());
     }
   }
@@ -152,10 +152,10 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   Future<void> _play(String title) async {
     if (_busy) return;
     final GameEntry e = gameEntries.firstWhere((GameEntry g) => g.title == title);
-    _played(await openGame(context, e));
+    played(await openGame(context, e));
   }
 
-  void _played(GameRun run) {
+  void played(GameRun run) {
     if (!mounted) return;
     setState(
       () => _brain.played(
@@ -227,12 +227,6 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       if (_error != null) _Note(icon: Icons.cloud_off, text: _error!, danger: true),
     ];
     return Scaffold(
-      drawer: SideMenu(
-        kago: widget.kago,
-        onNew: newChat,
-        onOpen: open,
-      ),
-      endDrawer: GamesMenu(onPlayed: _played),
       body: SafeArea(
         child: Column(
           children: <Widget>[
@@ -240,27 +234,13 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
               padding: const EdgeInsets.fromLTRB(4, 4, 4, 0),
               child: Row(
                 children: <Widget>[
-                  Builder(
-                    builder: (BuildContext c) => Glyph(
-                      key: const Key('menu'),
-                      icon: Icons.menu,
-                      tip: 'Menu',
-                      onTap: () => Scaffold.of(c).openDrawer(),
-                    ),
-                  ),
-                  const SizedBox(width: 4),
+                  const SizedBox(width: 12),
+                  const Logo(size: 30),
+                  const SizedBox(width: 8),
                   const Heading('Kago', size: 22, green: true),
                   const SizedBox(width: 10),
                   _KindSwitch(saved: s.saved, onChanged: _keep),
                   const Spacer(),
-                  Builder(
-                    builder: (BuildContext c) => Glyph(
-                      key: const Key('games'),
-                      icon: Icons.sports_esports_outlined,
-                      tip: 'Games',
-                      onTap: () => Scaffold.of(c).openEndDrawer(),
-                    ),
-                  ),
                 ],
               ),
             ),

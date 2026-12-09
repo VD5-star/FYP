@@ -49,11 +49,12 @@ SoundBundle buildSoundsJob(double seconds) {
 }
 
 class AttendGame extends StatefulWidget {
-  const AttendGame({super.key, this.seed, this.onExit, this.onDone});
+  const AttendGame({super.key, this.seed, this.onExit, this.onDone, this.onReady});
 
   final int? seed;
   final VoidCallback? onExit;
   final ValueChanged<String>? onDone;
+  final VoidCallback? onReady;
 
   @override
   State<AttendGame> createState() => _AttendGameState();
@@ -92,6 +93,7 @@ class _AttendGameState extends State<AttendGame>
     }
     _audio.setVolume(logic.volume);
     _soundsReady = true;
+    widget.onReady?.call();
     if (mounted) setState(_maybeReady);
   }
 

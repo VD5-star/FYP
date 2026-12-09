@@ -122,12 +122,14 @@ class JigsawGame extends StatefulWidget {
     this.sound = true,
     this.onExit,
     this.onDone,
+    this.onReady,
   });
 
   final int? seed;
   final bool sound;
   final VoidCallback? onExit;
   final ValueChanged<String>? onDone;
+  final VoidCallback? onReady;
 
   @override
   State<JigsawGame> createState() => JigsawGameState();
@@ -283,6 +285,7 @@ class JigsawGameState extends State<JigsawGame>
       }
       setState(() => thumbs[n] = img);
     }
+    widget.onReady?.call();
   }
 
   Future<void> _syncBoard() async {

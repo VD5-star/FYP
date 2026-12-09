@@ -908,3 +908,10 @@ intent with a method or a time) sends an automatic SMS to the first
 ### False crisis alarms fixed
 - The analyst model alone can no longer raise level 2 or 3. When no risk words (level 2 or above) have appeared anywhere in the chat, its risk is capped at 1, so a gentle "talk to someone close" card shows and the crisis prompt stays off. In the sim this was 6 false level-2 alarms in 671 turns (break-ups, grief, stress). Real cases still go through: p10's "no." came after "I don't want to be alive" earlier in the same chat.
 - More indirect level-2 words: "everyone would be better off", "won't be around much longer", "don't want to wake up", "sleep forever", "giving away my things".
+
+### New look: logo, splash, bottom bar, games panel, account tab
+- Logo: an electronic snake (circuit nodes) coiled around a gold goblet with a pulsing heart. It is drawn in code (`ui/logo.dart`), and `flutter test tool/logo_test.dart` renders the PNGs in `assets/brand/`. The app icon (`flutter_launcher_icons`, adaptive) and the native splash (`flutter_native_splash`, including Android 12) are generated from them. The Flutter boot frame shows the logo too.
+- Instagram-style bottom bar (`ui/home.dart`): Games on the left, Kago chat in the middle, You on the right. Tapping Kago while in the chat opens a sheet with "Saved chat" / "Passing chat" and the saved chats list. The old side drawer is gone.
+- Games panel drops from the top with a slide animation. It has big coloured cards (blue Listen, amber Puzzle, coral Move), each with a drawn thumbnail, a name and a one-line purpose.
+- Each game opens behind a loading screen that stays until the game reports ready (sounds built, pictures drawn, camera started), for at least 0.9 s and at most 12 s.
+- The You tab (`ui/account.dart`) has a profile header, a Google account row (placeholder until the sync decision), tap-to-call hotlines, emergency contacts, music, and settings and privacy.
