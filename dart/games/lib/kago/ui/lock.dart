@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
 import 'app.dart';
+import 'logo.dart';
+import 'motion.dart';
 import 'palette.dart';
 import 'parts.dart';
 import 'vault.dart';
@@ -18,6 +20,7 @@ class _LockScreenState extends State<LockScreen> {
   String _pin = '';
   bool _wrong = false;
   bool _forgot = false;
+  int _misses = 0;
 
   @override
   void initState() {
@@ -46,6 +49,7 @@ class _LockScreenState extends State<LockScreen> {
     setState(() {
       _pin = '';
       _wrong = true;
+      _misses++;
     });
   }
 
@@ -70,28 +74,34 @@ class _LockScreenState extends State<LockScreen> {
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: <Widget>[
-        Icon(Icons.lock_outline, color: p.green, size: 36),
+        const Logo(size: 72),
         const SizedBox(height: 12),
         const Heading('PsyBot is locked', size: 22),
         const SizedBox(height: 6),
-        Body(_wrong ? 'That PIN is not right. Try again.' : 'Enter your PIN', faint: !_wrong),
+        Body(
+          _wrong ? 'That PIN is not right. Try again.' : 'Enter your PIN',
+          faint: !_wrong,
+        ),
         const SizedBox(height: 20),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: <Widget>[
-            for (int i = 0; i < 4; i++)
-              Container(
-                key: Key('pin-dot-$i'),
-                width: 14,
-                height: 14,
-                margin: const EdgeInsets.symmetric(horizontal: 8),
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: i < _pin.length ? p.green : Colors.transparent,
-                  border: Border.all(color: p.green, width: 1.6),
+        Shake(
+          trigger: _misses,
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: <Widget>[
+              for (int i = 0; i < 4; i++)
+                Container(
+                  key: Key('pin-dot-$i'),
+                  width: 14,
+                  height: 14,
+                  margin: const EdgeInsets.symmetric(horizontal: 8),
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: i < _pin.length ? p.green : Colors.transparent,
+                    border: Border.all(color: p.green, width: 1.6),
+                  ),
                 ),
-              ),
-          ],
+            ],
+          ),
         ),
         const SizedBox(height: 24),
         for (final List<String> row in const <List<String>>[
@@ -127,7 +137,14 @@ class _LockScreenState extends State<LockScreen> {
         if (_pin.isNotEmpty) _pin = _pin.substring(0, _pin.length - 1);
       });
     } else {
-      face = Text(k, style: TextStyle(color: p.ink, fontSize: 26, fontWeight: FontWeight.w500));
+      face = Text(
+        k,
+        style: TextStyle(
+          color: p.ink,
+          fontSize: 26,
+          fontWeight: FontWeight.w500,
+        ),
+      );
       tap = () => _press(k);
     }
     return SizedBox(

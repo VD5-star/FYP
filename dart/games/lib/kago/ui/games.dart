@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../../core/shell.dart';
 import 'face.dart';
 import 'music.dart';
+import 'motion.dart';
 import 'palette.dart';
 
 Future<GameRun> openGame(BuildContext context, GameEntry e) async {
@@ -13,7 +14,9 @@ Future<GameRun> openGame(BuildContext context, GameEntry e) async {
   await FaceWatch.instance.stop();
   final GameRun run = GameRun(e.title);
   await nav.push(
-    MaterialPageRoute<void>(builder: (_) => GamePage(entry: e, run: run)),
+    MaterialPageRoute<void>(
+      builder: (_) => GamePage(entry: e, run: run),
+    ),
   );
   await FaceWatch.instance.start();
   return run;
@@ -71,7 +74,12 @@ Future<void> showGamesPanel(
           ),
         ),
     transitionBuilder:
-        (BuildContext c, Animation<double> a, Animation<double> b, Widget child) {
+        (
+          BuildContext c,
+          Animation<double> a,
+          Animation<double> b,
+          Widget child,
+        ) {
           final Animation<double> curve = CurvedAnimation(
             parent: a,
             curve: Curves.easeOutCubic,
@@ -112,7 +120,11 @@ class GamesPanel extends StatelessWidget {
               children: <Widget>[
                 Row(
                   children: <Widget>[
-                    Icon(Icons.sports_esports_outlined, color: p.green, size: 26),
+                    Icon(
+                      Icons.sports_esports_outlined,
+                      color: p.green,
+                      size: 26,
+                    ),
                     const SizedBox(width: 10),
                     Text(
                       'Games',
@@ -126,7 +138,11 @@ class GamesPanel extends StatelessWidget {
                 ),
                 const SizedBox(height: 14),
                 for (final GameEntry e in gameEntries) ...<Widget>[
-                  GameCard(entry: e, onTap: () => onPick?.call(e)),
+                  Rise(
+                    delay: 120 + 90 * gameEntries.indexOf(e),
+                    from: -18,
+                    child: GameCard(entry: e, onTap: () => onPick?.call(e)),
+                  ),
                   const SizedBox(height: 12),
                 ],
                 Center(
@@ -156,7 +172,8 @@ class GameCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final CardStyle s = cardStyles[entry.title] ??
+    final CardStyle s =
+        cardStyles[entry.title] ??
         const CardStyle(Color(0xFF356B51), Color(0xFF74C69D), Colors.white, '');
     return Material(
       borderRadius: BorderRadius.circular(22),
@@ -266,7 +283,10 @@ class ThumbPainter extends CustomPainter {
         for (int i = 0; i < 2; i++) {
           for (int j = 0; j < 2; j++) {
             final bool lifted = i == 1 && j == 0;
-            final Offset at = o + Offset(i * k, j * k) + (lifted ? const Offset(10, -10) : Offset.zero);
+            final Offset at =
+                o +
+                Offset(i * k, j * k) +
+                (lifted ? const Offset(10, -10) : Offset.zero);
             final RRect r = RRect.fromRectAndRadius(
               Rect.fromLTWH(at.dx + 2, at.dy + 2, k - 4, k - 4),
               const Radius.circular(5),
@@ -280,11 +300,31 @@ class ThumbPainter extends CustomPainter {
         canvas.drawCircle(o + const Offset(k, k / 2), 6, fill);
       default:
         canvas.drawCircle(c + const Offset(0, -26), 8, fill);
-        canvas.drawLine(c + const Offset(0, -16), c + const Offset(0, 12), line);
-        canvas.drawLine(c + const Offset(0, -8), c + const Offset(-22, -24), line);
-        canvas.drawLine(c + const Offset(0, -8), c + const Offset(22, -20), line);
-        canvas.drawLine(c + const Offset(0, 12), c + const Offset(-14, 34), line);
-        canvas.drawLine(c + const Offset(0, 12), c + const Offset(14, 34), line);
+        canvas.drawLine(
+          c + const Offset(0, -16),
+          c + const Offset(0, 12),
+          line,
+        );
+        canvas.drawLine(
+          c + const Offset(0, -8),
+          c + const Offset(-22, -24),
+          line,
+        );
+        canvas.drawLine(
+          c + const Offset(0, -8),
+          c + const Offset(22, -20),
+          line,
+        );
+        canvas.drawLine(
+          c + const Offset(0, 12),
+          c + const Offset(-14, 34),
+          line,
+        );
+        canvas.drawLine(
+          c + const Offset(0, 12),
+          c + const Offset(14, 34),
+          line,
+        );
         final Paint target = Paint()
           ..color = ink.withValues(alpha: 0.7)
           ..style = PaintingStyle.stroke

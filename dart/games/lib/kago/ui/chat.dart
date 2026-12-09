@@ -12,6 +12,7 @@ import 'device.dart';
 import 'face.dart';
 import 'games.dart';
 import 'logo.dart';
+import 'motion.dart';
 import 'palette.dart';
 import 'nudge.dart';
 import 'parts.dart';
@@ -58,10 +59,12 @@ class ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.paused || state == AppLifecycleState.detached) {
+    if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.detached) {
       widget.kago.brain?.close();
       unawaited(FaceWatch.instance.stop());
-    } else if (state == AppLifecycleState.resumed && TickerMode.valuesOf(context).enabled) {
+    } else if (state == AppLifecycleState.resumed &&
+        TickerMode.valuesOf(context).enabled) {
       unawaited(FaceWatch.instance.start());
     }
   }
@@ -151,7 +154,9 @@ class ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
 
   Future<void> _play(String title) async {
     if (_busy) return;
-    final GameEntry e = gameEntries.firstWhere((GameEntry g) => g.title == title);
+    final GameEntry e = gameEntries.firstWhere(
+      (GameEntry g) => g.title == title,
+    );
     played(await openGame(context, e));
   }
 
@@ -198,17 +203,24 @@ class ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     final bool fresh = !s.messages.any((Message m) => m.user);
     final List<Widget> items = <Widget>[
       for (final Message m in s.messages)
-        if (m.text.isNotEmpty) _Bubble(message: m),
+        if (m.text.isNotEmpty)
+          Rise(
+            key: ObjectKey(m),
+            child: _Bubble(message: m),
+          ),
       if (!_busy && _brain.suggested != null)
         Align(
           alignment: Alignment.centerLeft,
           child: Padding(
             padding: const EdgeInsets.only(left: 14, top: 2, bottom: 6),
-            child: Pill(
-              key: const Key('play-suggested'),
-              label: 'Play ${_brain.suggested}',
-              icon: Icons.sports_esports_outlined,
-              onTap: () => _play(_brain.suggested!),
+            child: Pop(
+              delay: 150,
+              child: Pill(
+                key: const Key('play-suggested'),
+                label: 'Play ${_brain.suggested}',
+                icon: Icons.sports_esports_outlined,
+                onTap: () => _play(_brain.suggested!),
+              ),
             ),
           ),
         ),
@@ -224,7 +236,8 @@ class ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           contacts: contactsFor(_brain.contacts, s.reading, _alarm.level),
           onDismiss: () => setState(() => _alarmShown = false),
         ),
-      if (_error != null) _Note(icon: Icons.cloud_off, text: _error!, danger: true),
+      if (_error != null)
+        _Note(icon: Icons.cloud_off, text: _error!, danger: true),
     ];
     return Scaffold(
       body: SafeArea(
@@ -235,7 +248,7 @@ class ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
               child: Row(
                 children: <Widget>[
                   const SizedBox(width: 12),
-                  const Logo(size: 30),
+                  Logo(size: 30),
                   const SizedBox(width: 8),
                   const Heading('Kago', size: 22, green: true),
                   const SizedBox(width: 10),
@@ -455,9 +468,14 @@ class _TypingState extends State<_Typing> with SingleTickerProviderStateMixin {
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
                     color: p.green.withValues(
-                      alpha: 0.25 +
+                      alpha:
+                          0.25 +
                           0.75 *
-                              (1 - ((_c.value * 3 - i) % 3 - 0.5).abs().clamp(0, 1)),
+                              (1 -
+                                  ((_c.value * 3 - i) % 3 - 0.5).abs().clamp(
+                                    0,
+                                    1,
+                                  )),
                     ),
                   ),
                 ),
@@ -488,7 +506,10 @@ class _Note extends StatelessWidget {
           Icon(icon, color: c, size: 20),
           const SizedBox(width: 10),
           Expanded(
-            child: Text(text, style: TextStyle(color: c, fontSize: 14, height: 1.4)),
+            child: Text(
+              text,
+              style: TextStyle(color: c, fontSize: 14, height: 1.4),
+            ),
           ),
         ],
       ),
@@ -547,7 +568,9 @@ class _CallCard extends StatelessWidget {
             children: <Widget>[
               for (final Contact c in contacts.take(3))
                 Pill(
-                  label: c.relation.isEmpty ? c.name : '${c.name} (${c.relation})',
+                  label: c.relation.isEmpty
+                      ? c.name
+                      : '${c.name} (${c.relation})',
                   icon: Icons.call_outlined,
                   onTap: () => Device.dial(c.phone),
                 ),

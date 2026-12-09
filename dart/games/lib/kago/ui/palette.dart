@@ -80,7 +80,13 @@ class Palette {
       scaffoldBackgroundColor: base,
       canvasColor: base,
       dividerColor: line,
-      splashFactory: InkRipple.splashFactory,
+      splashFactory: InkSparkle.splashFactory,
+      pageTransitionsTheme: const PageTransitionsTheme(
+        builders: <TargetPlatform, PageTransitionsBuilder>{
+          TargetPlatform.android: ZoomPageTransitionsBuilder(),
+          TargetPlatform.windows: ZoomPageTransitionsBuilder(),
+        },
+      ),
       textSelectionTheme: TextSelectionThemeData(
         cursorColor: green,
         selectionColor: green.withValues(alpha: 0.3),

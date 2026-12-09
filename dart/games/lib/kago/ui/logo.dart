@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
@@ -5,244 +6,205 @@ import 'package:flutter/material.dart';
 
 const Color logoGround = Color(0xFF1F2427);
 
-class Logo extends StatelessWidget {
-  const Logo({super.key, this.size = 120, this.ground = false});
+class Logo extends StatefulWidget {
+  const Logo({super.key, this.size = 120, this.alive = true});
 
   final double size;
-  final bool ground;
+  final bool alive;
+
+  @override
+  State<Logo> createState() => _LogoState();
+}
+
+class _LogoState extends State<Logo> with SingleTickerProviderStateMixin {
+  late final AnimationController _c = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 2600),
+  );
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.alive && !Platform.environment.containsKey('FLUTTER_TEST')) {
+      _c.repeat();
+    }
+  }
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) => SizedBox(
-    width: size,
-    height: size,
-    child: CustomPaint(painter: LogoPainter(ground: ground)),
+    width: widget.size,
+    height: widget.size,
+    child: RepaintBoundary(
+      child: AnimatedBuilder(
+        animation: _c,
+        builder: (BuildContext context, Widget? _) =>
+            CustomPaint(painter: LogoPainter(phase: _c.value)),
+      ),
+    ),
   );
 }
 
 class LogoPainter extends CustomPainter {
-  const LogoPainter({this.ground = false, this.inset = 0});
+  const LogoPainter({this.phase = 0.3, this.ground = false, this.inset = 0});
 
+  final double phase;
   final bool ground;
   final double inset;
 
-  static const Color _goldHi = Color(0xFFF4DE9C);
-  static const Color _gold = Color(0xFFD9B45A);
-  static const Color _goldLo = Color(0xFF9C7A2E);
-  static const Color _snake = Color(0xFF74C69D);
-  static const Color _snakeLo = Color(0xFF2F7D5B);
-  static const Color _glow = Color(0xFFB8F2D4);
-  static const Color _heart = Color(0xFFE5737A);
-  static const Color _heartLo = Color(0xFFB4473A);
+  static const Color _a = Color(0xFF74C69D);
+  static const Color _b = Color(0xFF4FB3D9);
+  static const Color _glow = Color(0xFFCFF7E4);
+  static const Color _deep = Color(0xFF1B3B33);
+
+  static Path brain() {
+    Path oval(double l, double t, double r, double b) =>
+        Path()..addOval(Rect.fromLTRB(l, t, r, b));
+    Path half = oval(200, 300, 500, 600);
+    for (final Path p in <Path>[
+      oval(290, 210, 505, 470),
+      oval(170, 420, 470, 690),
+      oval(330, 560, 505, 740),
+    ]) {
+      half = Path.combine(ui.PathOperation.union, half, p);
+    }
+    final Path mirror = half.transform(
+      (Matrix4.identity()
+            ..translateByDouble(1000, 0, 0, 1)
+            ..scaleByDouble(-1, 1, 1, 1))
+          .storage,
+    );
+    return Path.combine(ui.PathOperation.union, half, mirror);
+  }
+
+  static const List<List<Offset>> _traces = <List<Offset>>[
+    <Offset>[Offset(520, 300), Offset(600, 300), Offset(650, 250), Offset(700, 250)],
+    <Offset>[Offset(520, 380), Offset(640, 380), Offset(700, 320), Offset(760, 320)],
+    <Offset>[Offset(520, 460), Offset(590, 460), Offset(630, 500), Offset(790, 500)],
+    <Offset>[Offset(520, 540), Offset(680, 540), Offset(720, 580), Offset(770, 580)],
+    <Offset>[Offset(520, 620), Offset(600, 620), Offset(650, 670), Offset(700, 670)],
+    <Offset>[Offset(600, 300), Offset(600, 262)],
+    <Offset>[Offset(680, 540), Offset(680, 450), Offset(740, 420)],
+  ];
 
   @override
   void paint(Canvas canvas, Size size) {
-    if (ground) {
-      canvas.drawRect(Offset.zero & size, Paint()..color = logoGround);
-    }
+    if (ground) canvas.drawRect(Offset.zero & size, Paint()..color = logoGround);
     final double s = size.shortestSide / 1000 * (1 - inset * 2);
     canvas.save();
-    canvas.translate(
-      (size.width - 1000 * s) / 2,
-      (size.height - 1000 * s) / 2,
-    );
+    canvas.translate((size.width - 1000 * s) / 2, (size.height - 1000 * s) / 2);
     canvas.scale(s);
-    _cup(canvas);
-    _heartShape(canvas);
-    _coil(canvas);
+    final Path shape = brain();
+    final double beat = 0.5 + 0.5 * math.sin(phase * math.pi * 2);
+    final Shader grad = ui.Gradient.linear(
+      const Offset(180, 200),
+      const Offset(820, 760),
+      const <Color>[_a, _b],
+    );
+    canvas.drawPath(
+      shape,
+      Paint()
+        ..color = _a.withValues(alpha: 0.25 + 0.2 * beat)
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 40),
+    );
+    canvas.drawPath(shape, Paint()..color = _deep.withValues(alpha: 0.9));
+    canvas.save();
+    canvas.clipPath(shape);
+    canvas.clipRect(const Rect.fromLTRB(0, 0, 492, 1000));
+    final Paint fold = Paint()
+      ..shader = grad
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 18
+      ..strokeCap = StrokeCap.round;
+    for (final Path f in <Path>[
+      Path()
+        ..moveTo(300, 290)
+        ..cubicTo(360, 250, 420, 330, 470, 280),
+      Path()
+        ..moveTo(230, 400)
+        ..cubicTo(300, 350, 330, 450, 400, 400)
+        ..cubicTo(440, 370, 470, 420, 480, 390),
+      Path()
+        ..moveTo(220, 520)
+        ..cubicTo(280, 480, 330, 570, 390, 520)
+        ..cubicTo(430, 490, 460, 540, 480, 520),
+      Path()
+        ..moveTo(240, 630)
+        ..cubicTo(300, 590, 340, 680, 420, 640),
+      Path()
+        ..moveTo(360, 700)
+        ..cubicTo(400, 680, 440, 720, 480, 700),
+    ]) {
+      canvas.drawPath(f, fold);
+    }
+    canvas.restore();
+    canvas.save();
+    canvas.clipPath(shape);
+    final Paint trace = Paint()
+      ..shader = grad
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 14
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+    final Paint node = Paint()..shader = grad;
+    final Paint spark = Paint()..color = _glow;
+    for (int i = 0; i < _traces.length; i++) {
+      final List<Offset> pts = _traces[i];
+      final Path p = Path()..moveTo(pts.first.dx, pts.first.dy);
+      for (final Offset o in pts.skip(1)) {
+        p.lineTo(o.dx, o.dy);
+      }
+      canvas.drawPath(p, trace);
+      canvas.drawCircle(pts.last, 22, node);
+      canvas.drawCircle(pts.last, 10, Paint()..color = _deep);
+      for (final ui.PathMetric m in p.computeMetrics()) {
+        final double t = (phase + i * 0.17) % 1.0;
+        final ui.Tangent? at = m.getTangentForOffset(m.length * t);
+        if (at != null) {
+          canvas.drawCircle(
+            at.position,
+            11,
+            Paint()
+              ..color = _glow.withValues(alpha: 0.5)
+              ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 8),
+          );
+          canvas.drawCircle(at.position, 6, spark);
+        }
+      }
+    }
+    canvas.restore();
+    canvas.drawPath(
+      shape,
+      Paint()
+        ..shader = grad
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 22,
+    );
+    canvas.drawLine(
+      const Offset(500, 250),
+      const Offset(500, 735),
+      Paint()
+        ..color = _glow.withValues(alpha: 0.85)
+        ..strokeWidth = 8
+        ..strokeCap = StrokeCap.round,
+    );
+    canvas.drawCircle(
+      const Offset(500, 480),
+      18 + 6 * beat,
+      Paint()
+        ..color = _glow.withValues(alpha: 0.6)
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 12),
+    );
+    canvas.drawCircle(const Offset(500, 480), 12, spark);
     canvas.restore();
   }
 
-  Shader _goldShader(Rect r) => ui.Gradient.linear(
-    r.topLeft,
-    r.topRight,
-    const <Color>[_goldLo, _goldHi, _gold, _goldLo],
-    const <double>[0, 0.35, 0.65, 1],
-  );
-
-  void _cup(Canvas c) {
-    final Path bowl = Path()
-      ..moveTo(300, 470)
-      ..cubicTo(300, 640, 400, 700, 482, 712)
-      ..lineTo(518, 712)
-      ..cubicTo(600, 700, 700, 640, 700, 470)
-      ..close();
-    final Path stem = Path()
-      ..moveTo(482, 712)
-      ..cubicTo(470, 760, 488, 800, 486, 860)
-      ..lineTo(514, 860)
-      ..cubicTo(512, 800, 530, 760, 518, 712)
-      ..close();
-    final Path foot = Path()
-      ..moveTo(486, 858)
-      ..cubicTo(440, 880, 380, 890, 360, 910)
-      ..lineTo(640, 910)
-      ..cubicTo(620, 890, 560, 880, 514, 858)
-      ..close();
-    final Paint gold = Paint()..shader = _goldShader(const Rect.fromLTWH(300, 400, 400, 520));
-    c.drawPath(foot, gold);
-    c.drawPath(stem, gold);
-    c.drawPath(bowl, gold);
-    c.drawOval(
-      const Rect.fromLTWH(296, 446, 408, 52),
-      Paint()..shader = _goldShader(const Rect.fromLTWH(296, 446, 408, 52)),
-    );
-    c.drawOval(
-      const Rect.fromLTWH(312, 456, 376, 34),
-      Paint()..color = const Color(0xFF5B4718),
-    );
-    c.drawOval(
-      const Rect.fromLTWH(352, 908, 296, 20),
-      Paint()..shader = _goldShader(const Rect.fromLTWH(352, 908, 296, 20)),
-    );
-    final Paint shine = Paint()
-      ..color = const Color(0x55FFFFFF)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 10
-      ..strokeCap = StrokeCap.round;
-    c.drawPath(
-      Path()
-        ..moveTo(340, 520)
-        ..cubicTo(345, 590, 380, 640, 425, 668),
-      shine,
-    );
-    final Paint jewel = Paint()..color = _snake;
-    c.drawCircle(const Offset(500, 610), 16, jewel);
-    c.drawCircle(const Offset(500, 610), 7, Paint()..color = _glow);
-  }
-
-  void _heartShape(Canvas c) {
-    final Path h = Path()
-      ..moveTo(500, 470)
-      ..cubicTo(420, 410, 380, 350, 400, 300)
-      ..cubicTo(420, 250, 485, 250, 500, 300)
-      ..cubicTo(515, 250, 580, 250, 600, 300)
-      ..cubicTo(620, 350, 580, 410, 500, 470)
-      ..close();
-    c.drawPath(
-      h,
-      Paint()
-        ..shader = ui.Gradient.radial(
-          const Offset(470, 310),
-          200,
-          const <Color>[Color(0xFFF7A7AA), _heart, _heartLo],
-          const <double>[0, 0.5, 1],
-        ),
-    );
-    final Paint pulse = Paint()
-      ..color = const Color(0xFFFFF1F1)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 9
-      ..strokeCap = StrokeCap.round
-      ..strokeJoin = StrokeJoin.round;
-    c.drawPath(
-      Path()
-        ..moveTo(418, 345)
-        ..lineTo(462, 345)
-        ..lineTo(480, 312)
-        ..lineTo(503, 382)
-        ..lineTo(522, 330)
-        ..lineTo(536, 345)
-        ..lineTo(582, 345),
-      pulse,
-    );
-  }
-
-  Path _body() => Path()
-    ..moveTo(600, 880)
-    ..cubicTo(420, 860, 400, 820, 500, 790)
-    ..cubicTo(610, 760, 600, 735, 500, 720)
-    ..cubicTo(330, 700, 250, 620, 290, 520)
-    ..cubicTo(320, 440, 300, 360, 340, 270)
-    ..cubicTo(380, 180, 500, 170, 560, 200)
-    ..cubicTo(640, 240, 690, 300, 660, 390)
-    ..cubicTo(645, 430, 620, 440, 600, 430);
-
-  void _coil(Canvas c) {
-    final Path body = _body();
-    c.drawPath(
-      body,
-      Paint()
-        ..color = const Color(0x6674C69D)
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 58
-        ..strokeCap = StrokeCap.round
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 14),
-    );
-    c.drawPath(
-      body,
-      Paint()
-        ..color = _snakeLo
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 40
-        ..strokeCap = StrokeCap.round,
-    );
-    c.drawPath(
-      body,
-      Paint()
-        ..color = _snake
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 28
-        ..strokeCap = StrokeCap.round,
-    );
-    final Paint trace = Paint()
-      ..color = _glow
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 4;
-    final Paint node = Paint()..color = _glow;
-    for (final ui.PathMetric m in body.computeMetrics()) {
-      for (double d = 30; d < m.length - 40; d += 46) {
-        final ui.Tangent? t = m.getTangentForOffset(d);
-        if (t == null) continue;
-        final Offset n = Offset(-t.vector.dy, t.vector.dx);
-        final double side = (d ~/ 46).isEven ? 1 : -1;
-        final Offset a = t.position + n * (6 * side);
-        final Offset b = t.position + n * (10 * side) + t.vector * 14;
-        c.drawLine(a, b, trace);
-        c.drawCircle(b, 4.5, node);
-      }
-      final ui.Tangent? end = m.getTangentForOffset(m.length);
-      if (end != null) _head(c, end);
-    }
-  }
-
-  void _head(Canvas c, ui.Tangent t) {
-    final double a = math.atan2(t.vector.dy, t.vector.dx);
-    c.save();
-    c.translate(t.position.dx, t.position.dy);
-    c.rotate(a);
-    final Path head = Path()
-      ..moveTo(-18, -22)
-      ..cubicTo(20, -30, 52, -14, 56, 0)
-      ..cubicTo(52, 14, 20, 30, -18, 22)
-      ..close();
-    c.drawPath(head, Paint()..color = _snakeLo);
-    c.drawPath(
-      head,
-      Paint()
-        ..color = _snake
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 5,
-    );
-    c.drawCircle(const Offset(26, -10), 6, Paint()..color = _glow);
-    c.drawCircle(const Offset(26, 10), 6, Paint()..color = _glow);
-    final Paint tongue = Paint()
-      ..color = _heart
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 4
-      ..strokeCap = StrokeCap.round;
-    c.drawPath(
-      Path()
-        ..moveTo(56, 0)
-        ..lineTo(78, 0)
-        ..moveTo(78, 0)
-        ..lineTo(88, -8)
-        ..moveTo(78, 0)
-        ..lineTo(88, 8),
-      tongue,
-    );
-    c.restore();
-  }
-
   @override
-  bool shouldRepaint(LogoPainter old) => old.ground != ground || old.inset != inset;
+  bool shouldRepaint(LogoPainter old) =>
+      old.phase != phase || old.ground != ground || old.inset != inset;
 }
