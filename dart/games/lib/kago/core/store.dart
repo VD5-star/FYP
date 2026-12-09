@@ -138,6 +138,28 @@ class Store {
     }
   }
 
+  Map<String, String> exportAll() {
+    final Map<String, String> out = <String, String>{};
+    if (!root.existsSync()) return out;
+    for (final FileSystemEntity f in root.listSync(recursive: true)) {
+      if (f is! File || !f.path.endsWith('.json')) continue;
+      try {
+        final String name = f.path
+            .substring(root.path.length + 1)
+            .replaceAll(String.fromCharCode(92), '/');
+        out[name] = jsonEncode(_decode(f));
+      } catch (_) {}
+    }
+    return out;
+  }
+
+  void importAll(Map<String, String> files) {
+    for (final MapEntry<String, String> e in files.entries) {
+      if (e.key.contains('..') || !e.key.endsWith('.json')) continue;
+      _write(e.key, jsonDecode(e.value));
+    }
+  }
+
   void wipe() {
     if (root.existsSync()) {
       for (final FileSystemEntity e in root.listSync()) {

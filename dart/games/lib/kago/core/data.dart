@@ -30,6 +30,7 @@ class Profile {
     this.lock = false,
     this.fingerprint = false,
     this.remindAt = -1,
+    this.email = '',
     this.server = defaultServer,
     this.model = defaultModel,
   });
@@ -51,6 +52,7 @@ class Profile {
   bool lock;
   bool fingerprint;
   int remindAt;
+  String email;
   String server;
   String model;
 
@@ -74,6 +76,7 @@ class Profile {
     'lock': lock,
     'fingerprint': fingerprint,
     'remindAt': remindAt,
+    'email': email,
     'server': server,
     'model': model,
   };
@@ -90,6 +93,7 @@ class Profile {
     lock: j['lock'] as bool? ?? false,
     fingerprint: j['fingerprint'] as bool? ?? false,
     remindAt: (j['remindAt'] as num?)?.toInt() ?? -1,
+    email: j['email'] as String? ?? '',
     server: j['server'] as String? ?? defaultServer,
     model: j['model'] as String? ?? defaultModel,
   );

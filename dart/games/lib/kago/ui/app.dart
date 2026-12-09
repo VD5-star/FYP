@@ -88,6 +88,15 @@ class Kago extends ChangeNotifier {
     Nudge.daily(p.remindAt);
   }
 
+  void reload() {
+    brain?.close();
+    final Profile? p = store.profile();
+    profile = p;
+    brain = p == null ? null : (Brain(llm: makeLlm(p), store: store, profile: p)..start());
+    apply();
+    notifyListeners();
+  }
+
   void changed() => notifyListeners();
 }
 

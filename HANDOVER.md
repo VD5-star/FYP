@@ -915,3 +915,9 @@ intent with a method or a time) sends an automatic SMS to the first
 - Games panel drops from the top with a slide animation. It has big coloured cards (blue Listen, amber Puzzle, coral Move), each with a drawn thumbnail, a name and a one-line purpose.
 - Each game opens behind a loading screen that stays until the game reports ready (sounds built, pictures drawn, camera started), for at least 0.9 s and at most 12 s.
 - The You tab (`ui/account.dart`) has a profile header, a Google account row (placeholder until the sync decision), tap-to-call hotlines, emergency contacts, music, and settings and privacy.
+
+### Robot-brain logo, motion, Google Drive backup
+- New logo: a robot brain, organic folds on the left and circuit traces on the right, with signals travelling along the traces and a pulsing centre. Transparent background. `Logo` animates in the app (still under tests), and the icon and splash were regenerated from it.
+- Motion: Zoom page transitions; chat bubbles rise in; the "Play X" button pops; game cards drop in one after another; account rows rise in; lock dots shake on a wrong PIN; the lock screen shows the logo.
+- Google Drive backup (You tab, optional), using `google_sign_in` 7, `googleapis` Drive v3 and `extension_google_sign_in_as_googleapis_auth`. Connect, Back up now, Restore, Disconnect. The backup is one file in the hidden appDataFolder of the user's own Drive (scope drive.appdata). `core/backup.dart` packs every saved file, encrypts the bundle with its own AES-GCM key, and on restore re-seals the data with the new phone's key. Nothing goes to our Firebase.
+- Needs console setup before it works on a phone: enable Google sign-in in Firebase Auth (adds the web OAuth client to google-services.json), add the app's SHA-1, enable the Google Drive API, and add test users on the OAuth consent screen.

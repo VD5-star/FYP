@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:psybot_games/kago/core/backup.dart';
 import 'package:psybot_games/kago/core/brain.dart';
 import 'package:psybot_games/kago/core/data.dart';
 import 'package:psybot_games/kago/core/guard.dart';
@@ -192,6 +193,30 @@ void main() {
       expect(raw, isNot(contains('Sam')));
       expect(st.profile()!.nickname, 'Sam');
       expect(Store(d, seal: Seal(Seal.newKey())).profile(), isNull);
+    });
+
+    test('a backup moves everything to a new phone with its own key', () {
+      final Store old = Store(
+        Directory.systemTemp.createTempSync('kago_old'),
+        seal: Seal(Seal.newKey()),
+      )
+        ..saveProfile(adult()..email = 'sam@example.com')
+        ..saveContacts(<Contact>[Contact(name: 'Mum', phone: '0123')]);
+      final Session s = Session()..messages.add(Message(true, 'hello'));
+      old.saveSession(s);
+      final String pack = packBackup(old);
+      expect(pack, isNot(contains('Mum')));
+      final Store fresh = Store(
+        Directory.systemTemp.createTempSync('kago_new'),
+        seal: Seal(Seal.newKey()),
+      );
+      expect(unpackBackup(fresh, pack), isTrue);
+      expect(fresh.profile()!.email, 'sam@example.com');
+      expect(fresh.contacts().single.name, 'Mum');
+      expect(fresh.sessions().single.messages.single.text, 'hello');
+      expect(unpackBackup(fresh, 'junk'), isFalse);
+      old.root.deleteSync(recursive: true);
+      fresh.root.deleteSync(recursive: true);
     });
 
     test('lock settings survive a save', () {
@@ -604,7 +629,11 @@ void main() {
       await t.tap(find.byKey(const Key('nav-account')));
       await t.pumpAndSettle();
       expect(find.text('Talian HEAL  15555'), findsOneWidget);
-      await t.ensureVisible(find.byKey(const Key('open-settings')));
+      await t.scrollUntilVisible(
+        find.byKey(const Key('open-settings')),
+        200,
+        scrollable: find.byType(Scrollable).last,
+      );
       await t.pumpAndSettle();
       await t.tap(find.byKey(const Key('open-settings')));
       await t.pumpAndSettle();

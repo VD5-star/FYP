@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 
+import '../core/backup.dart';
 import '../core/data.dart';
 import 'app.dart';
+import 'cloud.dart';
 import 'contacts.dart';
 import 'device.dart';
 import 'logo.dart';
@@ -72,12 +74,7 @@ class AccountScreen extends StatelessWidget {
                       ],
                     ),
                     const Label('Account'),
-                    Line(
-                      key: const Key('google-account'),
-                      title: 'Google account',
-                      detail: 'Optional. Only needed to move your chats to another phone. Coming soon.',
-                      icon: Icons.mail_outline,
-                    ),
+                    GoogleCard(kago: kago),
                     const Label('Help right now'),
                     for (final Hotline h in hotlines)
                       Line(
@@ -129,6 +126,152 @@ class AccountScreen extends StatelessWidget {
           ),
         );
       },
+    );
+  }
+}
+
+class GoogleCard extends StatefulWidget {
+  const GoogleCard({super.key, required this.kago});
+
+  final Kago kago;
+
+  @override
+  State<GoogleCard> createState() => _GoogleCardState();
+}
+
+class _GoogleCardState extends State<GoogleCard> {
+  bool _busy = false;
+  String _note = '';
+
+  Profile get _p => widget.kago.profile!;
+
+  Future<void> _run(Future<String> Function() job) async {
+    setState(() {
+      _busy = true;
+      _note = '';
+    });
+    final String note = await job();
+    if (mounted) {
+      setState(() {
+        _busy = false;
+        _note = note;
+      });
+    }
+  }
+
+  Future<String> _connect() async {
+    final String? email = await Cloud.signIn();
+    if (email == null) return 'Could not connect. Please try again.';
+    _p.email = email;
+    widget.kago.saveProfile();
+    return 'Connected.';
+  }
+
+  Future<String> _backup() async {
+    final bool ok = await Cloud.upload(packBackup(widget.kago.store));
+    return ok ? 'Backed up just now.' : 'Backup failed. Check the internet and try again.';
+  }
+
+  Future<String> _restore() async {
+    final bool sure = await confirm(
+      context,
+      'Restore from Google Drive?',
+      'Your chats and settings on this phone will be replaced by the backup.',
+      yes: 'Restore',
+    );
+    if (!sure) return '';
+    final String? text = await Cloud.download();
+    if (text == null) return 'No backup was found for this account.';
+    if (!unpackBackup(widget.kago.store, text)) return 'The backup could not be read.';
+    widget.kago.reload();
+    return 'Restored.';
+  }
+
+  Future<String> _disconnect() async {
+    await Cloud.signOut();
+    _p.email = '';
+    widget.kago.saveProfile();
+    return 'Disconnected. Your backup stays in your Google Drive.';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final Palette p = Hue.of(context);
+    final bool on = _p.email.isNotEmpty;
+    return Container(
+      key: const Key('google-account'),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: p.line),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Row(
+            children: <Widget>[
+              Icon(Icons.cloud_outlined, color: p.green),
+              const SizedBox(width: 10),
+              Expanded(child: Body(on ? _p.email : 'Google account (optional)')),
+              if (_busy)
+                const SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          const Body(
+            'Only to move your chats to another phone. The backup is encrypted and kept in a hidden folder of your own Google Drive.',
+            faint: true,
+            size: 14,
+          ),
+          const SizedBox(height: 12),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: on
+                ? <Widget>[
+                    Pill(
+                      key: const Key('backup-now'),
+                      label: 'Back up now',
+                      icon: Icons.cloud_upload_outlined,
+                      strong: true,
+                      onTap: _busy ? null : () => _run(_backup),
+                    ),
+                    Pill(
+                      key: const Key('restore'),
+                      label: 'Restore',
+                      icon: Icons.cloud_download_outlined,
+                      onTap: _busy ? null : () => _run(_restore),
+                    ),
+                    Pill(
+                      label: 'Disconnect',
+                      onTap: _busy ? null : () => _run(_disconnect),
+                    ),
+                  ]
+                : <Widget>[
+                    Pill(
+                      key: const Key('connect-google'),
+                      label: 'Connect Google account',
+                      icon: Icons.login,
+                      strong: true,
+                      onTap: _busy ? null : () => _run(_connect),
+                    ),
+                  ],
+          ),
+          AnimatedSize(
+            duration: const Duration(milliseconds: 220),
+            child: _note.isEmpty
+                ? const SizedBox(width: double.infinity)
+                : Padding(
+                    padding: const EdgeInsets.only(top: 10),
+                    child: Body(_note, faint: true, size: 14),
+                  ),
+          ),
+        ],
+      ),
     );
   }
 }
