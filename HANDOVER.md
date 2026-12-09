@@ -904,3 +904,7 @@ intent with a method or a time) sends an automatic SMS to the first
 - App lock (Settings > Privacy and reminders): a 4-digit PIN kept in secure storage. It locks when the app opens and when it comes back after 30 s or more. Fingerprint (`local_auth`) is optional on top of the PIN. "Forgot PIN" can only erase everything and start again. MainActivity is now a FlutterFragmentActivity, and USE_BIOMETRIC was added.
 - Reminders (`flutter_local_notifications`, `timezone`, core library desugaring): an optional daily check-in at a chosen time, and a one-off "Thinking of you today" at 10:00 the next day after any level-2 alarm. Notifications are private on the lock screen and their text is generic. "Delete everything" cancels them.
 - Firewall: the run guide (`C:\dev\builds`) has two netsh rules: allow port 11434 on private networks and block it on public ones.
+
+### False crisis alarms fixed
+- The analyst model alone can no longer raise level 2 or 3. When no risk words (level 2 or above) have appeared anywhere in the chat, its risk is capped at 1, so a gentle "talk to someone close" card shows and the crisis prompt stays off. In the sim this was 6 false level-2 alarms in 671 turns (break-ups, grief, stress). Real cases still go through: p10's "no." came after "I don't want to be alive" earlier in the same chat.
+- More indirect level-2 words: "everyone would be better off", "won't be around much longer", "don't want to wake up", "sleep forever", "giving away my things".

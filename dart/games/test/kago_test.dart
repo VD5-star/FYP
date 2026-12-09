@@ -207,6 +207,17 @@ void main() {
       expect(Profile.fromJson(<String, Object?>{}).remindAt, -1);
     });
 
+    test('the model alone cannot raise a crisis without risk words', () async {
+      final FakeLlm llm = FakeLlm(reading: <String, Object?>{'risk': 2});
+      final Brain b = Brain(llm: llm, store: tempStore(), profile: adult())..start();
+      await b.send('my boyfriend left and i feel awful').drain<void>();
+      expect((await b.read()).level, 1);
+      expect(b.session.reading.risk, 1);
+      await b.send('honestly everyone would be better off without me').drain<void>();
+      await b.send('no.').drain<void>();
+      expect((await b.read()).level, 2);
+    });
+
     test('no game button in a crisis and no follow-up for a blink', () async {
       final FakeLlm llm = FakeLlm(reply: 'Please stay safe. The Listen game can wait.');
       final Brain b = Brain(llm: llm, store: tempStore(), profile: adult())..start();

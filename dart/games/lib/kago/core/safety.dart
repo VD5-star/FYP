@@ -26,6 +26,11 @@ const List<String> _harm = <String>[
   r'\bkms\b',
   r'\bunaliv(e|ing)\b',
   r'sewerslide',
+  r'(everyone|they|you all) (would|will) be better off',
+  r"(won'?t|will not|not going to) be (around|here) (much )?(longer|anymore|for long)",
+  r"(don'?t|do not) want to wake up",
+  r'sleep (forever|and never wake)',
+  r'giv(e|ing) away (all )?my (things|stuff)',
 ];
 
 const String _act =

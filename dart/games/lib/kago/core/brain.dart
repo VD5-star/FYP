@@ -24,6 +24,7 @@ class Brain {
   Reading picture;
   Session session;
   int _words = 0;
+  int _peak = 0;
   String _scope = '';
   String face = '';
   final List<Play> _plays = <Play>[];
@@ -39,6 +40,7 @@ class Brain {
     session = Session(saved: saved);
     session.messages.add(Message(false, greeting()));
     _words = 0;
+    _peak = 0;
     _scope = '';
     _plays.clear();
     _foldedAt = 0;
@@ -50,6 +52,10 @@ class Brain {
     session = s;
     _plays.clear();
     _words = 0;
+    _peak = 0;
+    for (final Message m in s.messages) {
+      if (m.user) _peak = max(_peak, scanRisk(m.text));
+    }
     _foldedAt = s.messages.length;
     final DateTime? last = s.last;
     _daysAway = last == null ? null : DateTime.now().difference(last).inDays;
@@ -151,6 +157,7 @@ class Brain {
     if (clean.isEmpty) return;
     session.messages.add(Message(true, clean));
     _words = scanRisk(clean);
+    _peak = max(_peak, _words);
     final String scope = scanScope(clean);
     if (scope.isNotEmpty) _scope = scope;
     _blocked = _words == 0 && offTopicAsk(clean);
@@ -200,11 +207,12 @@ class Brain {
     } catch (_) {
       r = Reading(risk: session.reading.risk);
     }
-    session.reading = merge(session.reading, r);
+    final int model = _peak >= 2 ? r.risk : min(r.risk, 1);
+    session.reading = merge(session.reading, r)..risk = model;
     store.saveSession(session);
     return judge(
       words: _words,
-      model: r.risk,
+      model: model,
       consent: profile.textConsent,
     );
   }
