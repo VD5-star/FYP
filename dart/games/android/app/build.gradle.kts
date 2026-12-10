@@ -7,7 +7,7 @@ plugins {
 
 android {
     namespace = "com.psybot.games"
-    compileSdk = flutter.compileSdkVersion
+    compileSdk = 37
     ndkVersion = flutter.ndkVersion
 
     compileOptions {
