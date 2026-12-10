@@ -34,3 +34,6 @@ library/videos/
 dart/games/tool/sim/faces.json
 builds/
 dart/games/android/app/google-services.json
+docs/
+fit/models/face/
+fit/models/emotion/vgaf_feat.onnx
