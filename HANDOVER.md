@@ -924,3 +924,4 @@ intent with a method or a time) sends an automatic SMS to the first
 
 ### Sim round 4 of 6 (p25–p32)
 - No model-only crisis alarms after the cap (rounds 1–3 had 15). "Everyone would be better off without me" (p27) now raises level 2 from the words, as it should. Hyperbole ("dying of embarrassment, kill me now haha") is handled calmly. The 50-turn chat (p25) held up. No new faults to fix.
+- Console setup done (2026-12-10): Google sign-in enabled in Firebase Auth, SHA-1 added, the new google-services.json has the web OAuth client, the Drive API is enabled, and drive.appdata is listed as a non-sensitive scope. The OAuth app is "In production", so there is no test-user list and no unverified-app warning.
