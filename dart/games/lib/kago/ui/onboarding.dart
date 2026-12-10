@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 
+import '../core/backup.dart';
 import '../core/data.dart';
 import 'app.dart';
 import 'contacts.dart';
+import 'cloud.dart';
 import 'device.dart';
 import 'palette.dart';
 import 'parts.dart';
@@ -38,6 +40,9 @@ class _OnboardingState extends State<Onboarding> {
   List<Contact> _contacts = <Contact>[];
   bool _text = false;
   bool _research = false;
+  String _email = '';
+  bool _cloudBusy = false;
+  String _cloudNote = '';
 
   int? get _years => int.tryParse(_age.text.trim());
 
@@ -60,6 +65,7 @@ class _OnboardingState extends State<Onboarding> {
         age: _years ?? 18,
         textConsent: _text,
         researchConsent: _research,
+        email: _email,
       ),
       _contacts,
     );
@@ -74,6 +80,57 @@ class _OnboardingState extends State<Onboarding> {
     }
     if (on) await Device.askText();
     setState(() => _text = on);
+  }
+
+  Future<void> _connect() async {
+    setState(() {
+      _cloudBusy = true;
+      _cloudNote = '';
+    });
+    final String? email = await Cloud.signIn();
+    if (!mounted) return;
+    setState(() {
+      _cloudBusy = false;
+      if (email == null) {
+        _cloudNote = 'Could not connect. You can do it later from the You tab.';
+      } else {
+        _email = email;
+      }
+    });
+  }
+
+  Future<void> _restore() async {
+    setState(() {
+      _cloudBusy = true;
+      _cloudNote = '';
+    });
+    final String? email = await Cloud.signIn();
+    final String? text = email == null ? null : await Cloud.download();
+    if (!mounted) return;
+    if (text != null && unpackBackup(widget.kago.store, text)) {
+      widget.kago.reload();
+      return;
+    }
+    setState(() {
+      _cloudBusy = false;
+      _cloudNote = email == null
+          ? 'Could not connect to Google.'
+          : 'No backup was found for $email.';
+    });
+  }
+
+  Widget _cloudLine() {
+    if (_cloudBusy) {
+      return const Padding(
+        padding: EdgeInsets.only(top: 10),
+        child: SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2)),
+      );
+    }
+    if (_cloudNote.isEmpty) return const SizedBox();
+    return Padding(
+      padding: const EdgeInsets.only(top: 10),
+      child: Body(_cloudNote, faint: true, size: 14),
+    );
   }
 
   Widget _welcome() {
@@ -94,6 +151,14 @@ class _OnboardingState extends State<Onboarding> {
           onChanged: (bool? v) => setState(() => _agree = v ?? false),
           title: const Body('I understand and agree'),
         ),
+        const SizedBox(height: 8),
+        Pill(
+          key: const Key('restore-google'),
+          label: 'Used PsyBot before? Restore from Google',
+          icon: Icons.cloud_download_outlined,
+          onTap: _agree && !_cloudBusy ? _restore : null,
+        ),
+        _cloudLine(),
       ],
     );
   }
@@ -135,6 +200,21 @@ class _OnboardingState extends State<Onboarding> {
           decoration: const InputDecoration(labelText: 'Age'),
           onChanged: (_) => setState(() {}),
         ),
+        const SizedBox(height: 18),
+        Pill(
+          key: const Key('connect-google-start'),
+          label: _email.isEmpty ? 'Connect Google account (optional)' : 'Connected: $_email',
+          icon: _email.isEmpty ? Icons.login : Icons.check_circle_outline,
+          selected: _email.isNotEmpty,
+          onTap: _email.isEmpty && !_cloudBusy ? _connect : null,
+        ),
+        const SizedBox(height: 6),
+        const Body(
+          'Only to back up your chats to your own Google Drive and move them to another phone.',
+          faint: true,
+          size: 14,
+        ),
+        _cloudLine(),
         if (y != null && y < 18) ...<Widget>[
           const SizedBox(height: 14),
           Text(
