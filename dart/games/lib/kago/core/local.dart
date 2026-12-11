@@ -137,7 +137,7 @@ class Mind {
       yield* e
           .create(
             <LlamaChatMessage>[
-              for (final Turn t in turns)
+              for (final Turn t in shape(turns))
                 LlamaChatMessage.fromText(role: _role(t.role), text: t.text),
             ],
             params: GenerationParams(maxTokens: maxTokens, temp: temperature),
@@ -147,6 +147,27 @@ class Mind {
     } finally {
       release();
     }
+  }
+
+  static List<Turn> shape(List<Turn> turns) {
+    final List<String> rules = <String>[];
+    final List<Turn> talk = <Turn>[];
+    for (final Turn t in turns) {
+      if (t.role == 'system') {
+        rules.add(t.text);
+      } else if (talk.isNotEmpty && talk.last.role == t.role) {
+        talk.last = Turn(t.role, '${talk.last.text}\n\n${t.text}');
+      } else {
+        talk.add(t);
+      }
+    }
+    while (talk.isNotEmpty && talk.first.role == 'assistant') {
+      rules.add('You already said to them: "${talk.removeAt(0).text}"');
+    }
+    return <Turn>[
+      if (rules.isNotEmpty) Turn('system', rules.join('\n\n')),
+      ...talk,
+    ];
   }
 
   static LlamaChatRole _role(String r) => switch (r) {
