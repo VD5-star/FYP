@@ -31,11 +31,15 @@ class Profile {
     this.fingerprint = false,
     this.remindAt = -1,
     this.email = '',
-  });
+    this.cheer = false,
+    this.cheerAm = 8 * 60,
+    this.cheerPm = 21 * 60,
+    List<Ping>? pings,
+  }) : pings = pings ?? <Ping>[];
 
   static const String defaultModel = String.fromEnvironment(
     'KAGO_MODEL',
-    defaultValue: 'gemma3:4b',
+    defaultValue: 'gemma3:1b',
   );
 
   String nickname;
@@ -50,6 +54,10 @@ class Profile {
   bool fingerprint;
   int remindAt;
   String email;
+  bool cheer;
+  int cheerAm;
+  int cheerPm;
+  List<Ping> pings;
 
   String get callName => nickname.isNotEmpty ? nickname : name;
 
@@ -72,9 +80,22 @@ class Profile {
     'fingerprint': fingerprint,
     'remindAt': remindAt,
     'email': email,
+    'cheer': cheer,
+    'cheerAm': cheerAm,
+    'cheerPm': cheerPm,
+    'pings': <Object?>[for (final Ping x in pings) x.toJson()],
   };
 
-  static Profile fromJson(Map<String, Object?> j) => Profile(
+  static Profile fromJson(Map<String, Object?> j) {
+    final Profile p = _read(j);
+    if (p.remindAt >= 0) {
+      if (p.pings.isEmpty) p.pings.add(Ping(everyDays: 1, times: <int>[p.remindAt]));
+      p.remindAt = -1;
+    }
+    return p;
+  }
+
+  static Profile _read(Map<String, Object?> j) => Profile(
     nickname: j['nickname'] as String? ?? '',
     name: j['name'] as String? ?? '',
     age: (j['age'] as num?)?.toInt() ?? 18,
@@ -87,7 +108,124 @@ class Profile {
     fingerprint: j['fingerprint'] as bool? ?? false,
     remindAt: (j['remindAt'] as num?)?.toInt() ?? -1,
     email: j['email'] as String? ?? '',
+    cheer: j['cheer'] as bool? ?? false,
+    cheerAm: (j['cheerAm'] as num?)?.toInt() ?? 8 * 60,
+    cheerPm: (j['cheerPm'] as num?)?.toInt() ?? 21 * 60,
+    pings: <Ping>[
+      for (final Object? x in j['pings'] as List<Object?>? ?? <Object?>[])
+        if (x is Map) Ping.fromJson(x.cast<String, Object?>()),
+    ],
   );
+}
+
+class Ping {
+  Ping({
+    String? id,
+    this.everyDays = 0,
+    Set<int>? weekdays,
+    required this.times,
+    this.reach = false,
+    DateTime? from,
+  }) : id = id ?? DateTime.now().microsecondsSinceEpoch.toString(),
+       weekdays = weekdays ?? <int>{},
+       from = from ?? DateTime.now();
+
+  final String id;
+  int everyDays;
+  Set<int> weekdays;
+  List<int> times;
+  bool reach;
+  DateTime from;
+
+  static const List<String> dayNames = <String>[
+    'Mon',
+    'Tue',
+    'Wed',
+    'Thu',
+    'Fri',
+    'Sat',
+    'Sun',
+  ];
+
+  bool get valid =>
+      times.isNotEmpty && (everyDays > 0 || weekdays.isNotEmpty);
+
+  String get when {
+    final List<int> t = List<int>.of(times)..sort();
+    final String at = t.map(clock).join(', ');
+    if (everyDays == 1) return 'Every day at $at';
+    if (everyDays > 1) return 'Every $everyDays days at $at';
+    final List<int> d = weekdays.toList()..sort();
+    return 'Every ${d.map((int x) => dayNames[x - 1]).join(', ')} at $at';
+  }
+
+  String get what => reach ? 'Reach out to someone' : 'Talk to Kago';
+
+  List<DateTime> between(DateTime start, DateTime end) {
+    final List<DateTime> out = <DateTime>[];
+    final DateTime base = DateTime(from.year, from.month, from.day);
+    for (
+      DateTime day = DateTime(start.year, start.month, start.day);
+      !day.isAfter(end);
+      day = DateTime(day.year, day.month, day.day + 1)
+    ) {
+      final bool on = everyDays > 0
+          ? !day.isBefore(base) &&
+                DateTime.utc(day.year, day.month, day.day)
+                            .difference(
+                              DateTime.utc(base.year, base.month, base.day),
+                            )
+                            .inDays %
+                        everyDays ==
+                    0
+          : weekdays.contains(day.weekday);
+      if (!on) continue;
+      for (final int m in times) {
+        final DateTime at = DateTime(
+          day.year,
+          day.month,
+          day.day,
+          m ~/ 60,
+          m % 60,
+        );
+        if (at.isAfter(start) && !at.isAfter(end)) out.add(at);
+      }
+    }
+    out.sort();
+    return out;
+  }
+
+  Map<String, Object?> toJson() => <String, Object?>{
+    'id': id,
+    'everyDays': everyDays,
+    'weekdays': weekdays.toList()..sort(),
+    'times': times,
+    'reach': reach,
+    'from': from.toIso8601String(),
+  };
+
+  static Ping fromJson(Map<String, Object?> j) => Ping(
+    id: j['id'] as String?,
+    everyDays: (j['everyDays'] as num?)?.toInt() ?? 0,
+    weekdays: <int>{
+      for (final Object? x in j['weekdays'] as List<Object?>? ?? <Object?>[])
+        if (x is num) x.toInt(),
+    },
+    times: <int>[
+      for (final Object? x in j['times'] as List<Object?>? ?? <Object?>[])
+        if (x is num) x.toInt(),
+    ],
+    reach: j['reach'] as bool? ?? false,
+    from: DateTime.tryParse(j['from'] as String? ?? ''),
+  );
+}
+
+String clock(int minutes) {
+  final int h = minutes ~/ 60;
+  final int m = minutes % 60;
+  final String ap = h < 12 ? 'AM' : 'PM';
+  final int h12 = h % 12 == 0 ? 12 : h % 12;
+  return '$h12:${m.toString().padLeft(2, '0')} $ap';
 }
 
 class Contact {

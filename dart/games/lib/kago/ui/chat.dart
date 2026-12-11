@@ -12,6 +12,7 @@ import 'app.dart';
 import 'device.dart';
 import 'face.dart';
 import 'games.dart';
+import 'home.dart';
 import 'logo.dart';
 import 'motion.dart';
 import 'palette.dart';
@@ -254,6 +255,24 @@ class ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         _Note(icon: Icons.cloud_off, text: _error!, danger: true),
     ];
     return Scaffold(
+      drawer: Drawer(
+        backgroundColor: Hue.of(context).base,
+        child: Builder(
+          builder: (BuildContext c) => ChatsSheet(
+            key: ValueKey<String>(s.id),
+            kago: widget.kago,
+            side: true,
+            onNew: (bool saved) {
+              Navigator.of(c).pop();
+              newChat(saved: saved);
+            },
+            onOpen: (Session x) {
+              Navigator.of(c).pop();
+              open(x);
+            },
+          ),
+        ),
+      ),
       body: SafeArea(
         child: Column(
           children: <Widget>[
@@ -261,7 +280,15 @@ class ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
               padding: const EdgeInsets.fromLTRB(4, 4, 4, 0),
               child: Row(
                 children: <Widget>[
-                  const SizedBox(width: 12),
+                  Builder(
+                    builder: (BuildContext c) => Glyph(
+                      key: const Key('chats-menu'),
+                      icon: Icons.menu,
+                      tip: 'Your chats',
+                      onTap: () => Scaffold.of(c).openDrawer(),
+                    ),
+                  ),
+                  const SizedBox(width: 4),
                   Logo(size: 30),
                   const SizedBox(width: 8),
                   const Heading('Kago', size: 22, green: true),

@@ -10,6 +10,7 @@ import 'face.dart';
 import 'games.dart';
 import 'palette.dart';
 import 'parts.dart';
+import 'reminders.dart';
 
 String when(DateTime? t) {
   if (t == null) return '';
@@ -47,6 +48,12 @@ class _HomeScreenState extends State<HomeScreen> {
   void _goAccount() {
     if (_tab == 1) return;
     setState(() => _tab = 1);
+    unawaited(FaceWatch.instance.stop());
+  }
+
+  void _goReminders() {
+    if (_tab == 2) return;
+    setState(() => _tab = 2);
     unawaited(FaceWatch.instance.stop());
   }
 
@@ -88,6 +95,7 @@ class _HomeScreenState extends State<HomeScreen> {
         children: <Widget>[
           ChatScreen(key: _chat, kago: widget.kago),
           AccountScreen(kago: widget.kago, onWiped: () => _chat.currentState?.newChat()),
+          RemindersScreen(kago: widget.kago),
         ],
       ),
       bottomNavigationBar: Container(
@@ -107,6 +115,16 @@ class _HomeScreenState extends State<HomeScreen> {
                     icon: Icons.sports_esports_outlined,
                     label: 'Games',
                     onTap: _games,
+                  ),
+                ),
+                Expanded(
+                  child: _NavButton(
+                    key: const Key('nav-reminders'),
+                    icon: Icons.notifications_none,
+                    lit: Icons.notifications,
+                    label: 'Reminders',
+                    selected: _tab == 2,
+                    onTap: _goReminders,
                   ),
                 ),
                 Expanded(
@@ -180,7 +198,15 @@ class _NavButton extends StatelessWidget {
               child: Icon(selected ? (lit ?? icon) : icon, color: c, size: big ? 30 : 26),
             ),
             const SizedBox(height: 2),
-            Text(label, style: TextStyle(color: c, fontSize: 12)),
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                label,
+                maxLines: 1,
+                softWrap: false,
+                style: TextStyle(color: c, fontSize: 12),
+              ),
+            ),
           ],
         ),
       ),
@@ -194,18 +220,23 @@ class ChatsSheet extends StatefulWidget {
     required this.kago,
     required this.onNew,
     required this.onOpen,
+    this.side = false,
   });
 
   final Kago kago;
   final ValueChanged<bool> onNew;
   final ValueChanged<Session> onOpen;
+  final bool side;
 
   @override
   State<ChatsSheet> createState() => _ChatsSheetState();
 }
 
 class _ChatsSheetState extends State<ChatsSheet> {
-  late List<Session> _chats = widget.kago.store.sessions();
+  late List<Session> _chats = _saved();
+
+  List<Session> _saved() =>
+      widget.kago.store.sessions().where((Session s) => s.saved).toList();
 
   @override
   Widget build(BuildContext context) {
@@ -214,7 +245,7 @@ class _ChatsSheetState extends State<ChatsSheet> {
     return SafeArea(
       child: ConstrainedBox(
         constraints: BoxConstraints(
-          maxHeight: MediaQuery.sizeOf(context).height * 0.75,
+          maxHeight: MediaQuery.sizeOf(context).height * (widget.side ? 1 : 0.75),
         ),
         child: Padding(
           padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
@@ -222,16 +253,22 @@ class _ChatsSheetState extends State<ChatsSheet> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: <Widget>[
-              Center(
-                child: Container(
-                  width: 44,
-                  height: 5,
-                  decoration: BoxDecoration(
-                    color: p.line,
-                    borderRadius: BorderRadius.circular(3),
+              if (widget.side)
+                const Padding(
+                  padding: EdgeInsets.fromLTRB(4, 6, 4, 0),
+                  child: Heading('Your chats', size: 22),
+                )
+              else
+                Center(
+                  child: Container(
+                    width: 44,
+                    height: 5,
+                    decoration: BoxDecoration(
+                      color: p.line,
+                      borderRadius: BorderRadius.circular(3),
+                    ),
                   ),
                 ),
-              ),
               const SizedBox(height: 14),
               Row(
                 children: <Widget>[
@@ -296,7 +333,7 @@ class _ChatsSheetState extends State<ChatsSheet> {
                                   if (s.id == current) {
                                     widget.kago.brain?.session.saved = false;
                                   }
-                                  setState(() => _chats = widget.kago.store.sessions());
+                                  setState(() => _chats = _saved());
                                   if (s.id == current) widget.onNew(true);
                                 },
                               ),

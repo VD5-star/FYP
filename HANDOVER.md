@@ -942,3 +942,16 @@ intent with a method or a time) sends an automatic SMS to the first
   - The maximum chat reply is now 250 tokens, and each call logs its load time, first-token time and total time (tag `KAGO`).
   - Opening an old chat or starting a new one now stops a running reply instead of being blocked.
   - A cold start reopens the latest chat that has user messages, if it was active in the last 2 hours; before this, Android killing the app in the background lost the chat.
+- Features (2026-12-12):
+  - **Chat list:** ☰ at the top left of the chat opens a drawer (`ChatsSheet(side: true)`) that lists saved chats only. Tapping one continues it.
+  - **Reminders tab:** a fourth tab sits between Games and Kago (`ui/reminders.dart`).
+    - Morning and evening encouragement is off by default (8:00 AM / 9:00 PM, both changeable), with rotating messages in `core/cheer.dart`.
+    - Custom reminders (`Ping` in data.dart) repeat every N days or on chosen weekdays, at one or more times, to "Talk to Kago" or "Reach out to someone".
+    - `Nudge.schedule` plans the next 21 days as one-shot notifications (ids 100-499) and re-plans on every `apply()`.
+    - The old Settings "Daily check-in" was removed; an existing `remindAt` becomes a daily reminder.
+  - **Persona:** Kago now suggests one small mood-changing activity when it fits (a walk or fresh air, a stretch, a game, music, a shower, water or a snack, tidying, texting a friend, a phone break).
+  - **One version:** the 4B model was removed. There is a single `PsyBot.apk` (Gemma 3 1B Q4_0), and `update-phone.bat` has three options. Desktop holds `PsyBot.apk` only.
+  - **Report and tester files:**
+    - Report draft: model facts in 2.4.1; the libraries table; FR12 and FR13; new sections 4.5.13 Chat List and 4.5.14 Reminders; 260 tests; references for llama.cpp, llamadart and the unsloth GGUF.
+    - Tester files: Task 12 and scenario E now use the chat menu; the email says 720 MB.
+  - Tests: 260 pass; analyze is clean. The phone was not used for testing; the app was uninstalled from it on request.

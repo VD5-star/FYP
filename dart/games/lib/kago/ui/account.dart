@@ -108,7 +108,7 @@ class AccountScreen extends StatelessWidget {
                       key: const Key('open-settings'),
                       title: 'Settings and privacy',
                       detail:
-                          'Your details, lock, reminders, camera, your data',
+                          'Your details, lock, camera, your data',
                       icon: Icons.settings_outlined,
                       onTap: () => _go(
                         context,

@@ -120,6 +120,7 @@ class Kago extends ChangeNotifier {
     FaceWatch.instance.allowed = p.camera;
     Report.allow(p.crashReports);
     Nudge.daily(p.remindAt);
+    unawaited(Nudge.schedule(p));
   }
 
   void reload() {

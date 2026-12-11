@@ -237,7 +237,7 @@ class _OnboardingState extends State<Onboarding> {
         const Body(
           'Who would you want to reach when things get hard? Put them in order, '
           'and choose when each one fits. You can change this later from the '
-          'side menu.',
+          'You tab.',
         ),
         const SizedBox(height: 12),
         ContactList(

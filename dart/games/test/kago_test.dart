@@ -228,8 +228,11 @@ void main() {
             .toJson(),
       );
       expect(p.lock && p.fingerprint, isTrue);
-      expect(p.remindAt, 1230);
+      expect(p.remindAt, -1);
+      expect(p.pings.single.everyDays, 1);
+      expect(p.pings.single.times, <int>[1230]);
       expect(Profile.fromJson(<String, Object?>{}).remindAt, -1);
+      expect(Profile.fromJson(<String, Object?>{}).cheer, isFalse);
     });
 
     test('the model alone cannot raise a crisis without risk words', () async {
@@ -613,6 +616,61 @@ void main() {
       }
       expect(find.textContaining('could not answer'), findsOneWidget);
       expect(find.text('hello'), findsOneWidget);
+    });
+
+    testWidgets('chats menu lists saved chats only and opens one', (WidgetTester t) async {
+      phone(t);
+      final Store s = tempStore()..saveProfile(adult());
+      final Session old = Session(saved: true)
+        ..messages.add(Message(true, 'my old exam chat'));
+      s.saveSession(old);
+      s.saveSession(Session(saved: false)..messages.add(Message(true, 'passing one')));
+      await t.pumpWidget(KagoApp(kago: Kago(s, makeLlm: (_) => FakeLlm())));
+      await t.pump();
+      await t.tap(find.byKey(const Key('chats-menu')));
+      await t.pumpAndSettle();
+      expect(find.text('Your chats'), findsOneWidget);
+      expect(find.text('passing one'), findsNothing);
+      await t.tap(find.text('my old exam chat').last);
+      await t.pumpAndSettle();
+      expect(find.text('Your chats'), findsNothing);
+      expect(find.text('my old exam chat'), findsOneWidget);
+    });
+
+    testWidgets('reminders tab turns on encouragement and adds a reminder', (WidgetTester t) async {
+      phone(t);
+      final Store s = tempStore()..saveProfile(adult());
+      final Kago k = Kago(s, makeLlm: (_) => FakeLlm());
+      await t.pumpWidget(KagoApp(kago: k));
+      await t.pump();
+      await t.tap(find.byKey(const Key('nav-reminders')));
+      await t.pumpAndSettle();
+      expect(find.text('Morning and evening messages'), findsOneWidget);
+      await t.tap(find.byKey(const Key('cheer')));
+      await t.pumpAndSettle();
+      expect(k.profile!.cheer, isTrue);
+      expect(find.text('8:00 AM'), findsOneWidget);
+      expect(find.text('9:00 PM'), findsOneWidget);
+      await t.tap(find.byKey(const Key('add-ping')));
+      await t.pumpAndSettle();
+      await t.tap(find.byKey(const Key('ping-week')));
+      await t.pump();
+      await t.tap(find.byKey(const Key('day-5')));
+      await t.pump();
+      await t.tap(find.byKey(const Key('ping-time')));
+      await t.pumpAndSettle();
+      await t.tap(find.text('OK'));
+      await t.pumpAndSettle();
+      await t.tap(find.byKey(const Key('ping-reach')));
+      await t.pump();
+      await t.tap(find.byKey(const Key('ping-save')));
+      await t.pumpAndSettle();
+      final Ping x = k.profile!.pings.single;
+      expect(x.weekdays, <int>{5});
+      expect(x.times, <int>[20 * 60]);
+      expect(x.reach, isTrue);
+      expect(find.text('Every Fri at 8:00 PM'), findsOneWidget);
+      expect(s.profile()!.pings.single.reach, isTrue);
     });
 
     testWidgets('bottom bar, chats sheet, account, settings theme and wipe', (WidgetTester t) async {

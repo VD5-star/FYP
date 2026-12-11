@@ -23,12 +23,6 @@ class Weights {
       'hf://unsloth/gemma-3-1b-it-GGUF/gemma-3-1b-it-Q4_0.gguf',
       721918496,
     ),
-    Weights(
-      'gemma3:4b',
-      'Gemma 3 4B',
-      'hf://unsloth/gemma-3-4b-it-GGUF/gemma-3-4b-it-Q4_0.gguf',
-      2370065536,
-    ),
   ];
 
   static Weights of(String key) =>

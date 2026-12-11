@@ -1,5 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:psybot_games/kago/core/llm.dart';
+import 'package:psybot_games/kago/core/cheer.dart';
+import 'package:psybot_games/kago/core/data.dart';
 import 'package:psybot_games/kago/core/guard.dart';
 import 'package:psybot_games/kago/core/local.dart';
 import 'package:psybot_games/kago/core/prompts.dart' as prompts;
@@ -72,5 +74,42 @@ void main() {
     expect(out.last.text, contains('tired today'));
     expect(out.last.text, contains('You already said to them: "Hi."'));
     expect(out.last.text, endsWith('three'));
+  });
+
+  test('every few days repeats from the start day at each time', () {
+    final Ping x = Ping(everyDays: 3, times: <int>[9 * 60, 21 * 60], from: DateTime(2026, 12, 1));
+    final List<DateTime> at = x.between(DateTime(2026, 12, 1), DateTime(2026, 12, 8, 23));
+    expect(at, <DateTime>[
+      DateTime(2026, 12, 1, 9),
+      DateTime(2026, 12, 1, 21),
+      DateTime(2026, 12, 4, 9),
+      DateTime(2026, 12, 4, 21),
+      DateTime(2026, 12, 7, 9),
+      DateTime(2026, 12, 7, 21),
+    ]);
+    expect(x.when, 'Every 3 days at 9:00 AM, 9:00 PM');
+  });
+
+  test('weekday reminders fall on the chosen days only', () {
+    final Ping x = Ping(weekdays: <int>{1, 5}, times: <int>[20 * 60]);
+    final List<DateTime> at = x.between(DateTime(2026, 12, 7), DateTime(2026, 12, 14, 23));
+    expect(at.map((DateTime d) => d.weekday).toList(), <int>[1, 5, 1]);
+    expect(x.when, 'Every Mon, Fri at 8:00 PM');
+  });
+
+  test('the plan holds encouragement and reminders in time order with unique ids', () {
+    final Profile p = Profile(nickname: 'a', age: 20)
+      ..cheer = true
+      ..pings.add(Ping(everyDays: 2, times: <int>[12 * 60], reach: true, from: DateTime(2026, 12, 7)));
+    final List<Planned> out = plan(p, DateTime(2026, 12, 7, 10), days: 3);
+    expect(out.first.at, DateTime(2026, 12, 7, 12));
+    expect(out.first.body, pingReach);
+    expect(out.where((Planned x) => mornings.contains(x.body)).length, 3);
+    expect(out.where((Planned x) => evenings.contains(x.body)).length, 3);
+    expect(out.map((Planned x) => x.id).toSet().length, out.length);
+    for (int i = 1; i < out.length; i++) {
+      expect(out[i].at.isBefore(out[i - 1].at), isFalse);
+    }
+    expect(plan(Profile(nickname: 'a', age: 20), DateTime(2026, 12, 7)), isEmpty);
   });
 }

@@ -3,6 +3,9 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:timezone/data/latest.dart' as zones;
 import 'package:timezone/timezone.dart' as tz;
 
+import '../core/cheer.dart';
+import '../core/data.dart';
+
 class Nudge {
   static final FlutterLocalNotificationsPlugin _n = FlutterLocalNotificationsPlugin();
   static bool _ready = false;
@@ -36,7 +39,7 @@ class Nudge {
   }
 
   static Future<bool> ask() async {
-    if (!_ready) return false;
+    if (!_ready) return true;
     final AndroidFlutterLocalNotificationsPlugin? a = _n
         .resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();
     return await a?.requestNotificationsPermission() ?? false;
@@ -74,6 +77,28 @@ class Nudge {
       title: 'Kago',
       body: 'Thinking of you today. How are you doing?',
     );
+  }
+
+  static Future<void> schedule(Profile p) async {
+    if (!_ready) return;
+    try {
+      for (final PendingNotificationRequest r
+          in await _n.pendingNotificationRequests()) {
+        if (r.id >= firstPlanId && r.id <= lastPlanId) {
+          await _n.cancel(id: r.id);
+        }
+      }
+      for (final Planned x in plan(p, DateTime.now())) {
+        await _n.zonedSchedule(
+          id: x.id,
+          scheduledDate: _at(x.at),
+          notificationDetails: _look,
+          androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+          title: 'Kago',
+          body: x.body,
+        );
+      }
+    } catch (_) {}
   }
 
   static Future<void> stopAll() async {

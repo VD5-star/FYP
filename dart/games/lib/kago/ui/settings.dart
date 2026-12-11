@@ -4,7 +4,6 @@ import '../core/data.dart';
 import 'app.dart';
 import 'device.dart';
 import 'face.dart';
-import 'nudge.dart';
 import 'palette.dart';
 import 'parts.dart';
 import 'vault.dart';
@@ -132,28 +131,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
     widget.kago.saveProfile();
     if (mounted) setState(() {});
   }
-
-  Future<void> _remind(bool on) async {
-    int at = -1;
-    if (on) {
-      final TimeOfDay? t = await showTimePicker(
-        context: context,
-        initialTime: const TimeOfDay(hour: 20, minute: 0),
-      );
-      if (t == null) return;
-      if (!await Nudge.ask()) {
-        _say('Allow notifications for PsyBot in the phone settings first.');
-        return;
-      }
-      at = t.hour * 60 + t.minute;
-    }
-    _p.remindAt = at;
-    widget.kago.saveProfile();
-    if (mounted) setState(() {});
-  }
-
-  String _clock(int m) =>
-      TimeOfDay(hour: m ~/ 60, minute: m % 60).format(context);
 
   Future<void> _textConsent(bool on) async {
     if (on && widget.kago.store.contacts().isEmpty) {
@@ -373,7 +350,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             size: 14,
           ),
         ),
-        const Label('Privacy and reminders'),
+        const Label('Privacy'),
         SwitchListTile(
           key: const Key('app-lock'),
           value: _p.lock,
@@ -399,20 +376,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
               size: 14,
             ),
           ),
-        SwitchListTile(
-          key: const Key('daily-reminder'),
-          value: _p.remindAt >= 0,
-          contentPadding: EdgeInsets.zero,
-          onChanged: _remind,
-          title: const Body('Daily check-in'),
-          subtitle: Body(
-            _p.remindAt >= 0
-                ? 'A gentle note from Kago every day at ${_clock(_p.remindAt)}.'
-                : 'A gentle note from Kago once a day, at a time you choose.',
-            faint: true,
-            size: 14,
-          ),
-        ),
         const Label('Your data'),
         Line(
           key: const Key('wipe'),
