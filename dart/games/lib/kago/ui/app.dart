@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -5,6 +6,7 @@ import 'package:flutter/material.dart';
 import '../core/brain.dart';
 import '../core/data.dart';
 import '../core/llm.dart';
+import '../core/local.dart';
 import '../core/store.dart';
 import 'home.dart';
 import 'device.dart';
@@ -14,15 +16,16 @@ import 'lock.dart';
 import 'logo.dart';
 import 'nudge.dart';
 import 'palette.dart';
+import 'ready.dart';
 import 'report.dart';
 import 'vault.dart';
 
 typedef LlmMaker = Llm Function(Profile p);
 
-Llm ollamaFor(Profile p) => Ollama(server: p.server, model: p.model);
+Llm onDeviceFor(Profile p) => OnDevice(Weights.of(Profile.defaultModel));
 
 class Kago extends ChangeNotifier {
-  Kago(this.store, {this.makeLlm = ollamaFor}) : profile = store.profile() {
+  Kago(this.store, {this.makeLlm = onDeviceFor}) : profile = store.profile() {
     final Profile? p = profile;
     locked = p?.lock ?? false;
     if (p != null) brain = Brain(llm: makeLlm(p), store: store, profile: p);
@@ -33,6 +36,18 @@ class Kago extends ChangeNotifier {
   Profile? profile;
   Brain? brain;
   bool locked = false;
+  bool needsModel = false;
+  final Weights weights = Weights.of(Profile.defaultModel);
+
+  void modelReady() {
+    needsModel = false;
+    notifyListeners();
+  }
+
+  void modelMissing() {
+    needsModel = true;
+    notifyListeners();
+  }
 
   void lock() {
     if (!(profile?.lock ?? false) || locked) return;
@@ -45,8 +60,7 @@ class Kago extends ChangeNotifier {
     notifyListeners();
   }
 
-  Palette get palette =>
-      (profile?.dark ?? true) ? Palette.night : Palette.day;
+  Palette get palette => (profile?.dark ?? true) ? Palette.night : Palette.day;
 
   void welcome(Profile p, List<Contact> contacts) {
     store.saveProfile(p);
@@ -92,7 +106,9 @@ class Kago extends ChangeNotifier {
     brain?.close();
     final Profile? p = store.profile();
     profile = p;
-    brain = p == null ? null : (Brain(llm: makeLlm(p), store: store, profile: p)..start());
+    brain = p == null
+        ? null
+        : (Brain(llm: makeLlm(p), store: store, profile: p)..start());
     apply();
     notifyListeners();
   }
@@ -142,9 +158,25 @@ class _KagoAppState extends State<KagoApp> with WidgetsBindingObserver {
 
   Future<void> _boot() async {
     final String base = await Device.files() ?? Directory.systemTemp.path;
+    Mind.keepIn('$base/models');
     await Nudge.start();
-    final Kago k = Kago(Store(Directory('$base/kago'), seal: await Vault.seal()));
+    final Kago k = Kago(
+      Store(Directory('$base/kago'), seal: await Vault.seal()),
+    );
     k.apply();
+    k.needsModel = !await Mind.instance.stored(k.weights);
+    if (!k.needsModel) {
+      unawaited(
+        Mind.instance
+            .load(k.weights, cachedOnly: true)
+            .then<void>(
+              (_) {},
+              onError: (Object e, StackTrace st) {
+                Report.error(e, st, where: 'model wake');
+              },
+            ),
+      );
+    }
     if (mounted) setState(() => _kago = k);
   }
 
@@ -177,7 +209,9 @@ class _KagoAppState extends State<KagoApp> with WidgetsBindingObserver {
                 ],
               ),
             ),
-            home: k.profile == null
+            home: k.needsModel
+                ? GettingReady(weights: k.weights, onDone: k.modelReady)
+                : k.profile == null
                 ? Onboarding(kago: k)
                 : HomeScreen(kago: k),
           ),

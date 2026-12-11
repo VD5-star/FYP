@@ -4,6 +4,8 @@ import 'dart:io';
 import 'package:psybot_games/kago/core/brain.dart';
 import 'package:psybot_games/kago/core/data.dart';
 import 'package:psybot_games/kago/core/llm.dart';
+
+import 'ollama.dart';
 import 'package:psybot_games/kago/core/safety.dart';
 import 'package:psybot_games/kago/core/store.dart';
 

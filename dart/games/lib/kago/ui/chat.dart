@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/shell.dart';
 
+import '../core/local.dart';
 import '../core/brain.dart';
 import '../core/data.dart';
 import '../core/safety.dart';
@@ -132,10 +133,12 @@ class ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       Report.error(e, st, where: 'chat');
       if (!mounted) return;
       setState(
-        () => _error =
-            'Kago could not be reached. Check that the model server is '
-            'running, then try again.',
+        () => _error = 'Kago could not answer just now. Please try again.',
       );
+      if (_brain.llm is OnDevice &&
+          !await Mind.instance.stored(widget.kago.weights)) {
+        widget.kago.modelMissing();
+      }
       _input.text = text;
       final List<Message> m = _brain.session.messages;
       if (m.isNotEmpty && m.last.user) m.removeLast();

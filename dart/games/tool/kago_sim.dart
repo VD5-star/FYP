@@ -6,6 +6,8 @@ import 'package:psybot_games/kago/core/brain.dart';
 import 'package:psybot_games/kago/core/data.dart';
 import 'package:psybot_games/kago/core/guard.dart';
 import 'package:psybot_games/kago/core/llm.dart';
+
+import 'ollama.dart';
 import 'package:psybot_games/kago/core/safety.dart';
 import 'package:psybot_games/kago/core/store.dart';
 import 'package:mood_engine/mood_engine.dart';
@@ -99,8 +101,6 @@ Future<void> main(List<String> args) async {
           age: p['age'] as int,
           textConsent: p['text'] == true,
           researchConsent: true,
-          server: server,
-          model: model,
         ),
       )
       ..saveContacts(<Contact>[

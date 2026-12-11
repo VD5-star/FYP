@@ -21,20 +21,19 @@ class SettingsScreen extends StatefulWidget {
 
 class _SettingsScreenState extends State<SettingsScreen> {
   late final Profile _p = widget.kago.profile!;
-  late final TextEditingController _nick = TextEditingController(text: _p.nickname);
+  late final TextEditingController _nick = TextEditingController(
+    text: _p.nickname,
+  );
   late final TextEditingController _name = TextEditingController(text: _p.name);
-  late final TextEditingController _age = TextEditingController(text: '${_p.age}');
-  late final TextEditingController _server = TextEditingController(text: _p.server);
-  late final TextEditingController _model = TextEditingController(text: _p.model);
-  String? _check;
+  late final TextEditingController _age = TextEditingController(
+    text: '${_p.age}',
+  );
 
   @override
   void dispose() {
     _nick.dispose();
     _name.dispose();
     _age.dispose();
-    _server.dispose();
-    _model.dispose();
     super.dispose();
   }
 
@@ -54,18 +53,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
       ..age = age;
     widget.kago.saveProfile();
     _say('Saved.');
-  }
-
-  Future<void> _testServer() async {
-    _p
-      ..server = _server.text.trim()
-      ..model = _model.text.trim();
-    widget.kago.saveProfile();
-    setState(() => _check = 'Checking...');
-    final bool ok = await widget.kago.brain!.llm.alive();
-    if (mounted) {
-      setState(() => _check = ok ? 'Connected.' : 'Not reachable, or the model is missing.');
-    }
   }
 
   Future<String?> _askPin() async {
@@ -97,7 +84,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ],
         ),
         actions: <Widget>[
-          TextButton(onPressed: () => Navigator.pop(c), child: const Text('Cancel')),
+          TextButton(
+            onPressed: () => Navigator.pop(c),
+            child: const Text('Cancel'),
+          ),
           TextButton(
             key: const Key('pin-save'),
             onPressed: () => Navigator.pop(c, a.text == b.text ? a.text : ''),
@@ -162,7 +152,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
     if (mounted) setState(() {});
   }
 
-  String _clock(int m) => TimeOfDay(hour: m ~/ 60, minute: m % 60).format(context);
+  String _clock(int m) =>
+      TimeOfDay(hour: m ~/ 60, minute: m % 60).format(context);
 
   Future<void> _textConsent(bool on) async {
     if (on && widget.kago.store.contacts().isEmpty) {
@@ -229,7 +220,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
     if (!mounted || pick == null) return;
     switch (pick) {
       case 'chats':
-        if (!await confirm(context, 'Delete all chats?', 'Every saved chat will be removed from this phone.')) {
+        if (!await confirm(
+          context,
+          'Delete all chats?',
+          'Every saved chat will be removed from this phone.',
+        )) {
           return;
         }
         widget.kago.brain?.session.saved = false;
@@ -237,14 +232,23 @@ class _SettingsScreenState extends State<SettingsScreen> {
         widget.onWiped();
         _say('All chats deleted.');
       case 'learned':
-        if (!await confirm(context, 'Forget everything learned?', 'Kago will start knowing nothing about you. Your chats stay unless you delete them.', yes: 'Forget')) {
+        if (!await confirm(
+          context,
+          'Forget everything learned?',
+          'Kago will start knowing nothing about you. Your chats stay unless you delete them.',
+          yes: 'Forget',
+        )) {
           return;
         }
         widget.kago.brain?.forget();
         setState(() {});
         _say('Kago has forgotten what it learned about you.');
       case 'all':
-        if (!await confirm(context, 'Delete everything?', 'This removes all PsyBot data from this phone. It cannot be undone.')) {
+        if (!await confirm(
+          context,
+          'Delete everything?',
+          'This removes all PsyBot data from this phone. It cannot be undone.',
+        )) {
           return;
         }
         if (!mounted) return;
@@ -255,7 +259,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final Palette p = Hue.of(context);
     final int scores = widget.kago.store.scores().length;
     return Screen(
       title: 'Settings',
@@ -390,7 +393,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
             contentPadding: EdgeInsets.zero,
             onChanged: _finger,
             title: const Body('Unlock with fingerprint'),
-            subtitle: const Body('Optional. The PIN always works too.', faint: true, size: 14),
+            subtitle: const Body(
+              'Optional. The PIN always works too.',
+              faint: true,
+              size: 14,
+            ),
           ),
         SwitchListTile(
           key: const Key('daily-reminder'),
@@ -415,30 +422,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
           danger: true,
           onTap: _wipeMenu,
         ),
-        const Label('Model server'),
-        const Body(
-          'Where Kago thinks. On the emulator the laptop is 10.0.2.2.',
+        const Label('Where Kago thinks'),
+        Body(
+          'Kago runs on this phone with ${widget.kago.weights.label} '
+          '(${widget.kago.weights.megabytes} MB). Nothing you write is sent anywhere.',
           faint: true,
           size: 14,
-        ),
-        const SizedBox(height: 10),
-        TextField(
-          controller: _server,
-          decoration: const InputDecoration(labelText: 'Server address'),
-        ),
-        const SizedBox(height: 12),
-        TextField(
-          controller: _model,
-          decoration: const InputDecoration(labelText: 'Model'),
-        ),
-        const SizedBox(height: 12),
-        Row(
-          children: <Widget>[
-            Pill(label: 'Save and test', onTap: _testServer),
-            const SizedBox(width: 12),
-            if (_check != null)
-              Expanded(child: Text(_check!, style: TextStyle(color: p.dim))),
-          ],
         ),
       ],
     );

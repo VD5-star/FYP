@@ -597,7 +597,7 @@ void main() {
       expect(find.byKey(const Key('call-card')), findsNothing);
     });
 
-    testWidgets('server down shows a note and keeps the text', (
+    testWidgets('model failure shows a note and keeps the text', (
       WidgetTester t,
     ) async {
       phone(t);
@@ -610,7 +610,7 @@ void main() {
       for (int i = 0; i < 5; i++) {
         await t.pump(const Duration(milliseconds: 20));
       }
-      expect(find.textContaining('could not be reached'), findsOneWidget);
+      expect(find.textContaining('could not answer'), findsOneWidget);
       expect(find.text('hello'), findsOneWidget);
     });
 

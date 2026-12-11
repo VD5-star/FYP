@@ -31,11 +31,8 @@ class Profile {
     this.fingerprint = false,
     this.remindAt = -1,
     this.email = '',
-    this.server = defaultServer,
-    this.model = defaultModel,
   });
 
-  static const String defaultServer = 'http://10.0.2.2:11434';
   static const String defaultModel = String.fromEnvironment(
     'KAGO_MODEL',
     defaultValue: 'gemma3:4b',
@@ -53,8 +50,6 @@ class Profile {
   bool fingerprint;
   int remindAt;
   String email;
-  String server;
-  String model;
 
   String get callName => nickname.isNotEmpty ? nickname : name;
 
@@ -77,8 +72,6 @@ class Profile {
     'fingerprint': fingerprint,
     'remindAt': remindAt,
     'email': email,
-    'server': server,
-    'model': model,
   };
 
   static Profile fromJson(Map<String, Object?> j) => Profile(
@@ -94,8 +87,6 @@ class Profile {
     fingerprint: j['fingerprint'] as bool? ?? false,
     remindAt: (j['remindAt'] as num?)?.toInt() ?? -1,
     email: j['email'] as String? ?? '',
-    server: j['server'] as String? ?? defaultServer,
-    model: j['model'] as String? ?? defaultModel,
   );
 }
 
@@ -127,7 +118,8 @@ class Contact {
     relation: j['relation'] as String? ?? '',
     phone: j['phone'] as String? ?? '',
     situations: <Situation>{
-      for (final Object? s in (j['situations'] as List<Object?>? ?? <Object?>[]))
+      for (final Object? s
+          in (j['situations'] as List<Object?>? ?? <Object?>[]))
         ...Situation.values.where((Situation v) => v.name == s),
     },
   );
@@ -297,8 +289,14 @@ class Reading {
 
   static String _role(Map<String, Object?> j) {
     final String r = (j['personRole'] as String? ?? '').trim();
-    return const <String>{'none', 'n/a', 'na', 'null', 'unknown', 'self'}
-            .contains(r.toLowerCase())
+    return const <String>{
+          'none',
+          'n/a',
+          'na',
+          'null',
+          'unknown',
+          'self',
+        }.contains(r.toLowerCase())
         ? ''
         : r;
   }
@@ -317,7 +315,8 @@ class Reading {
       levels: levels,
       flags: _words(j['flags']).where(flagNames.contains).toSet(),
       risk: ((j['risk'] as num?)?.toInt() ?? 0).clamp(0, 3),
-      personProblem: (j['personProblem'] as bool? ?? false) || _role(j).isNotEmpty,
+      personProblem:
+          (j['personProblem'] as bool? ?? false) || _role(j).isNotEmpty,
       personRole: _role(j),
       offTopic: j['offTopic'] as bool? ?? false,
       outOfScope: j['outOfScope'] as bool? ?? false,
