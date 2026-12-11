@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:psybot_games/kago/core/llm.dart';
 import 'package:psybot_games/kago/core/guard.dart';
 import 'package:psybot_games/kago/core/local.dart';
+import 'package:psybot_games/kago/core/prompts.dart' as prompts;
 import 'package:psybot_games/kago/core/safety.dart';
 
 void main() {
@@ -55,5 +56,21 @@ void main() {
     );
     expect(tidy('"Hello there."', done: true), 'Hello there.');
     expect(tidy('She said "go".', done: true), 'She said "go".');
+  });
+
+  test('chat keeps the persona fixed and moves the changing notes to the last message', () {
+    final List<Turn> out = Mind.steady(const <Turn>[
+      Turn('system', '${prompts.persona}\nAbout the person: tired today.'),
+      Turn('assistant', 'Hi.'),
+      Turn('user', 'one'),
+      Turn('assistant', 'two'),
+      Turn('user', 'three'),
+    ]);
+    expect(out.first.text, prompts.persona);
+    expect(roles(out), <String>['system', 'user', 'assistant', 'user']);
+    expect(out[1].text, 'one');
+    expect(out.last.text, contains('tired today'));
+    expect(out.last.text, contains('You already said to them: "Hi."'));
+    expect(out.last.text, endsWith('three'));
   });
 }

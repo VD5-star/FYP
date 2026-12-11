@@ -1,8 +1,10 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:llamadart/llamadart.dart';
 
 import 'llm.dart';
+import 'prompts.dart' as prompts;
 
 class Weights {
   const Weights(this.key, this.label, this.source, this.bytes);
@@ -18,14 +20,14 @@ class Weights {
     Weights(
       'gemma3:1b',
       'Gemma 3 1B',
-      'hf://ggml-org/gemma-3-1b-it-GGUF/gemma-3-1b-it-Q4_K_M.gguf',
-      806058240,
+      'hf://unsloth/gemma-3-1b-it-GGUF/gemma-3-1b-it-Q4_0.gguf',
+      721918496,
     ),
     Weights(
       'gemma3:4b',
       'Gemma 3 4B',
-      'hf://ggml-org/gemma-3-4b-it-GGUF/gemma-3-4b-it-Q4_K_M.gguf',
-      2489757856,
+      'hf://unsloth/gemma-3-4b-it-GGUF/gemma-3-4b-it-Q4_0.gguf',
+      2370065536,
     ),
   ];
 
@@ -47,8 +49,26 @@ class Mind {
   Weights? _weights;
   Future<LlamaEngine>? _loading;
   Future<void> _tail = Future<void>.value();
+  bool _quiet = false;
+  bool _bumped = false;
 
   bool readyFor(Weights w) => _engine != null && _weights?.key == w.key;
+
+  void stop() => _engine?.cancelGeneration();
+
+  Future<void> warm(Weights w) async {
+    try {
+      await stream(
+        w,
+        const <Turn>[
+          Turn('system', prompts.persona),
+          Turn('user', 'Hi'),
+        ],
+        temperature: 0.1,
+        maxTokens: 1,
+      ).drain<void>();
+    } catch (_) {}
+  }
 
   static void keepIn(String dir) =>
       DefaultModelDownloadManager.globalCacheDirectory = dir;
@@ -130,23 +150,73 @@ class Mind {
     required double temperature,
     required int maxTokens,
     Map<String, dynamic>? format,
+    bool urgent = true,
   }) async* {
+    if (urgent && _quiet) {
+      _bumped = true;
+      _engine?.cancelGeneration();
+    }
     final void Function() release = await _hold();
+    _quiet = !urgent;
+    _bumped = false;
+    final Stopwatch clock = Stopwatch()..start();
+    int pieces = 0;
+    int first = -1;
     try {
       final LlamaEngine e = await load(w, cachedOnly: true);
-      yield* e
+      final int loaded = clock.elapsedMilliseconds;
+      await for (final String piece in e
           .create(
             <LlamaChatMessage>[
-              for (final Turn t in shape(turns))
+              for (final Turn t in urgent ? steady(turns) : quiet(turns))
                 LlamaChatMessage.fromText(role: _role(t.role), text: t.text),
             ],
             params: GenerationParams(maxTokens: maxTokens, temp: temperature),
             responseFormat: format,
           )
-          .textDeltas();
+          .textDeltas()) {
+        if (first < 0) first = clock.elapsedMilliseconds;
+        pieces++;
+        yield piece;
+      }
+      if (!urgent && _bumped) {
+        throw StateError('read stopped for a new message');
+      }
+      debugPrint(
+        'KAGO ${urgent ? 'chat' : 'read'}: load ${loaded}ms, '
+        'first ${first}ms, total ${clock.elapsedMilliseconds}ms, $pieces pieces',
+      );
     } finally {
+      _quiet = false;
       release();
     }
+  }
+
+  static List<Turn> quiet(List<Turn> turns) {
+    final List<Turn> t = shape(turns);
+    if (t.isEmpty || t.first.role != 'system') return t;
+    if (!t.first.text.startsWith(prompts.persona)) return t;
+    return <Turn>[Turn('system', prompts.persona), ...t.sublist(1)];
+  }
+
+  static List<Turn> steady(List<Turn> turns) {
+    final List<Turn> t = shape(turns);
+    if (t.length < 2 || t.first.role != 'system' || t.last.role != 'user') {
+      return t;
+    }
+    final String all = t.first.text;
+    if (!all.startsWith(prompts.persona)) return t;
+    final String notes = all.substring(prompts.persona.length).trim();
+    if (notes.isEmpty) return t;
+    return <Turn>[
+      Turn('system', prompts.persona),
+      ...t.sublist(1, t.length - 1),
+      Turn(
+        'user',
+        '[Private notes for you, never quote them]\n$notes\n\n'
+            '[Their message]\n${t.last.text}',
+      ),
+    ];
   }
 
   static List<Turn> shape(List<Turn> turns) {
@@ -185,7 +255,7 @@ class OnDevice implements Llm {
 
   @override
   Stream<String> chat(List<Turn> turns, {double temperature = 0.7}) =>
-      mind.stream(weights, turns, temperature: temperature, maxTokens: 400);
+      mind.stream(weights, turns, temperature: temperature, maxTokens: 250);
 
   @override
   Future<String> json(List<Turn> turns) async {
@@ -196,6 +266,7 @@ class OnDevice implements Llm {
           temperature: 0.1,
           maxTokens: 260,
           format: const <String, dynamic>{'type': 'json_object'},
+          urgent: false,
         )
         .join();
     final int a = raw.indexOf('{');

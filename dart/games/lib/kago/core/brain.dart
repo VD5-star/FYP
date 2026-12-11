@@ -4,6 +4,7 @@ import 'dart:math';
 import 'data.dart';
 import 'guard.dart';
 import 'llm.dart';
+import 'local.dart';
 import 'prompts.dart' as prompts;
 import 'safety.dart';
 import 'store.dart';
@@ -171,7 +172,8 @@ class Brain {
     }
     final Message reply = Message(false, '');
     final List<Turn> turns = _turns();
-    session.messages.add(reply);
+    final Session chat = session;
+    chat.messages.add(reply);
     String raw = '';
     bool cut = false;
     try {
@@ -189,19 +191,31 @@ class Brain {
     } finally {
       if (!cut) reply.text = _shape(tidy(raw, done: true));
       reply.text = reply.text.trim();
-      if (reply.text.isEmpty) session.messages.remove(reply);
+      if (reply.text.isEmpty) chat.messages.remove(reply);
       _daysAway = null;
-      store.saveSession(session);
+      store.saveSession(chat);
     }
   }
 
   Future<Alarm> read() async {
     Reading r;
     try {
-      final String raw = await llm.json(<Turn>[
-        const Turn('system', prompts.analyst),
-        Turn('user', prompts.transcript(session.messages)),
-      ]);
+      final String raw = await llm.json(
+        llm is OnDevice
+            ? <Turn>[
+                ..._turns(),
+                const Turn(
+                  'user',
+                  'Pause the chat. ${prompts.analyst}\n'
+                      'The PERSON is the user in the conversation above. '
+                      'Reply with the JSON reading only.',
+                ),
+              ]
+            : <Turn>[
+                const Turn('system', prompts.analyst),
+                Turn('user', prompts.transcript(session.messages)),
+              ],
+      );
       final Object? j = jsonDecode(raw);
       r = j is Map ? Reading.fromJson(j.cast<String, Object?>()) : Reading();
     } catch (_) {

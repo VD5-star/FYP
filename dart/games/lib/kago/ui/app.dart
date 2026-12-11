@@ -28,7 +28,26 @@ class Kago extends ChangeNotifier {
   Kago(this.store, {this.makeLlm = onDeviceFor}) : profile = store.profile() {
     final Profile? p = profile;
     locked = p?.lock ?? false;
-    if (p != null) brain = Brain(llm: makeLlm(p), store: store, profile: p);
+    if (p != null) {
+      final Brain b = Brain(llm: makeLlm(p), store: store, profile: p);
+      final Session? s = _recent(store);
+      if (s != null) b.resume(s);
+      brain = b;
+    }
+  }
+
+  static Session? _recent(Store store) {
+    Session? best;
+    for (final Session s in store.sessions()) {
+      final DateTime? at = s.last;
+      if (at == null || !s.messages.any((Message m) => m.user)) continue;
+      if (best == null || at.isAfter(best.last!)) best = s;
+    }
+    final DateTime? at = best?.last;
+    if (at == null || DateTime.now().difference(at) > const Duration(hours: 2)) {
+      return null;
+    }
+    return best;
   }
 
   final Store store;
@@ -41,6 +60,7 @@ class Kago extends ChangeNotifier {
 
   void modelReady() {
     needsModel = false;
+    unawaited(Mind.instance.warm(weights));
     notifyListeners();
   }
 
@@ -170,7 +190,7 @@ class _KagoAppState extends State<KagoApp> with WidgetsBindingObserver {
         Mind.instance
             .load(k.weights, cachedOnly: true)
             .then<void>(
-              (_) {},
+              (_) => Mind.instance.warm(k.weights),
               onError: (Object e, StackTrace st) {
                 Report.error(e, st, where: 'model wake');
               },

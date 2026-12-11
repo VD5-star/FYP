@@ -38,6 +38,7 @@ class ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   bool _alarmShown = false;
   String? _texted;
   bool _textedThisChat = false;
+  int _run = 0;
 
   Brain get _brain => widget.kago.brain!;
 
@@ -70,6 +71,14 @@ class ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     }
   }
 
+  void _drop() {
+    if (!_busy) return;
+    _run++;
+    Mind.instance.stop();
+    _busy = false;
+    _waiting = false;
+  }
+
   void _reset() {
     _input.clear();
     _error = null;
@@ -80,7 +89,7 @@ class ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   }
 
   void newChat({bool saved = true}) {
-    if (_busy) return;
+    _drop();
     setState(() {
       _brain.start(saved: saved);
       _reset();
@@ -88,7 +97,7 @@ class ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   }
 
   void open(Session s) {
-    if (_busy) return;
+    _drop();
     setState(() {
       _brain.resume(s);
       _reset();
@@ -115,6 +124,7 @@ class ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     final String text = _input.text.trim();
     if (text.isEmpty || _busy) return;
     _input.clear();
+    final int run = ++_run;
     setState(() {
       _busy = true;
       _waiting = true;
@@ -126,12 +136,12 @@ class ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     if (early.level >= 2) _raise(early);
     try {
       await for (final String _ in _brain.send(text)) {
-        if (!mounted) return;
+        if (!mounted || run != _run) return;
         setState(() => _waiting = false);
       }
     } catch (e, st) {
+      if (!mounted || run != _run) return;
       Report.error(e, st, where: 'chat');
-      if (!mounted) return;
       setState(
         () => _error = 'Kago could not answer just now. Please try again.',
       );
@@ -143,14 +153,14 @@ class ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       final List<Message> m = _brain.session.messages;
       if (m.isNotEmpty && m.last.user) m.removeLast();
     }
-    if (!mounted) return;
+    if (!mounted || run != _run) return;
     setState(() {
       _busy = false;
       _waiting = false;
     });
     if (_error != null || !_brain.shouldRead) return;
     final Alarm a = await _brain.read();
-    if (!mounted) return;
+    if (!mounted || run != _run) return;
     if (a.sendText) unawaited(_emergencyText());
     _raise(a);
   }
