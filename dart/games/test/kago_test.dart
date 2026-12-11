@@ -575,7 +575,8 @@ void main() {
       }
       expect(find.text('I am here with you.'), findsOneWidget);
       expect(find.byKey(const Key('call-card')), findsOneWidget);
-      expect(find.textContaining('Mum'), findsOneWidget);
+      expect(find.textContaining('Mum'), findsNWidgets(2));
+      expect(find.byKey(const Key('whatsapp')), findsOneWidget);
       expect(t.takeException(), isNull);
     });
 

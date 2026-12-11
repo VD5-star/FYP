@@ -1,6 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:psybot_games/kago/core/llm.dart';
+import 'package:psybot_games/kago/core/guard.dart';
 import 'package:psybot_games/kago/core/local.dart';
+import 'package:psybot_games/kago/core/safety.dart';
 
 void main() {
   List<String> roles(List<Turn> t) => <String>[for (final Turn x in t) x.role];
@@ -29,5 +31,29 @@ void main() {
     expect(out.first.text, 'a\n\nb');
     expect(out[2].text, 'two\n\nWelcome back.');
     expect(out.last.text, 'three\n\nfour');
+  });
+
+  test('WhatsApp link uses the international number and the message', () {
+    expect(
+      whatsappLink('012-345 6789', 'Hi there'),
+      'https://wa.me/60123456789?text=Hi%20there',
+    );
+    expect(
+      whatsappLink('+966 50 123 4567', 'x'),
+      'https://wa.me/966501234567?text=x',
+    );
+    expect(
+      whatsappLink('0060123456789', 'x'),
+      'https://wa.me/60123456789?text=x',
+    );
+  });
+
+  test('a reply wrapped in quotation marks loses them', () {
+    expect(
+      tidy('\u201CUgh, exams are rough. How are you?\u201D', done: true),
+      'Ugh, exams are rough. How are you?',
+    );
+    expect(tidy('"Hello there."', done: true), 'Hello there.');
+    expect(tidy('She said "go".', done: true), 'She said "go".');
   });
 }

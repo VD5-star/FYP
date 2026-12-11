@@ -113,5 +113,9 @@ String tidy(String raw, {bool done = false}) {
     t = rest[0].toUpperCase() + rest.substring(1);
   }
   t = _noClaims(t);
+  if (RegExp(r'^\s*["\u201C]').hasMatch(raw)) {
+    t = t.replaceFirst(RegExp(r'^\s*["\u201C]\s*'), '');
+    if (done) t = t.replaceFirst(RegExp(r'\s*["\u201D]\s*$'), '');
+  }
   return done ? t.trim() : t;
 }

@@ -237,6 +237,7 @@ class ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         _CallCard(
           level: _alarm.level,
           contacts: contactsFor(_brain.contacts, s.reading, _alarm.level),
+          message: reachText(_brain.profile),
           onDismiss: () => setState(() => _alarmShown = false),
         ),
       if (_error != null)
@@ -524,11 +525,13 @@ class _CallCard extends StatelessWidget {
   const _CallCard({
     required this.level,
     required this.contacts,
+    required this.message,
     required this.onDismiss,
   });
 
   final int level;
   final List<Contact> contacts;
+  final String message;
   final VoidCallback onDismiss;
 
   @override
@@ -576,6 +579,14 @@ class _CallCard extends StatelessWidget {
                       : '${c.name} (${c.relation})',
                   icon: Icons.call_outlined,
                   onTap: () => Device.dial(c.phone),
+                ),
+              if (contacts.isNotEmpty)
+                Pill(
+                  key: const Key('whatsapp'),
+                  label: 'WhatsApp ${contacts.first.name}',
+                  icon: Icons.chat_outlined,
+                  onTap: () =>
+                      Device.open(whatsappLink(contacts.first.phone, message)),
                 ),
               if (level >= 2)
                 for (final Hotline h in hotlines.take(2))

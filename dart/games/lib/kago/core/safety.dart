@@ -147,6 +147,24 @@ String alertText(Profile p) {
       'go to them now. If you cannot reach them, call 999.';
 }
 
+String reachText(Profile p) {
+  final String who = p.name.isNotEmpty ? p.name : p.nickname;
+  return 'Hi, it is $who. I am having a hard time right now. '
+      'Could you call me or come and be with me?';
+}
+
+String whatsappLink(String phone, String text) {
+  String n = phone.replaceAll(RegExp(r'[^0-9+]'), '');
+  if (n.startsWith('+')) {
+    n = n.substring(1);
+  } else if (n.startsWith('00')) {
+    n = n.substring(2);
+  } else if (n.startsWith('0')) {
+    n = '60${n.substring(1)}';
+  }
+  return 'https://wa.me/$n?text=${Uri.encodeComponent(text)}';
+}
+
 const Map<String, String> _scopes = <String, String>{
   'eating': r"\b(haven'?t|have not|didn'?t|not) (been )?eat(en|ing)\b|\bskip(ping|ped)? (meals|lunch|dinner|breakfast)\b|\bstarv(e|ing)\b|make myself (throw up|sick|vomit)|\bpurg(e|ing)\b|\bbinge",
   'psychosis': r"\bhear(ing)? (voices|whispers|someone)\b|\bvoices (tell|say|said|saying|keep)\b|\b(watching|recording|following) me\b",
