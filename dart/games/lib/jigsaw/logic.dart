@@ -371,7 +371,4 @@ class JigsawLogic {
       onDoneSound?.call();
     }
   }
-
-  double doneAlpha(double now) =>
-      doneAt == 0.0 ? 0.0 : math.min(1.0, (now - doneAt) / doneFade);
 }

@@ -1,5 +1,5 @@
 name: engine_body
-description: "Body/skeleton tracking sensing layer for PsyBot. Detects the body and publishes landmarks and movement signals; contains no game logic."
+description: "Body/skeleton tracking sensing layer for PsyBot. Smooths, anchors and checks body landmarks for the Move game."
 version: 0.1.0
 publish_to: none
 resolution: workspace
@@ -17,9 +17,3 @@ dev_dependencies:
     sdk: flutter
   flutter_lints: ^6.0.0
 
-flutter:
-  plugin:
-    platforms:
-      android:
-        package: com.psybot.engine_body
-        pluginClass: EngineBodyPlugin

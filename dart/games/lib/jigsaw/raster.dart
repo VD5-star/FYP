@@ -379,11 +379,3 @@ Raster cropRaster(Raster src, int x, int y, int w, int h) {
   }
   return Raster(w, h, out);
 }
-
-Raster makeThumb(Raster src, int w, int h) {
-  final double s = math.max(w / src.w, h / src.h);
-  final int nw = math.max(w, (src.w * s + 0.5).toInt());
-  final int nh = math.max(h, (src.h * s + 0.5).toInt());
-  final Raster r = resizeRaster(src, nw, nh);
-  return cropRaster(r, (nw - w) ~/ 2, (nh - h) ~/ 2, w, h);
-}

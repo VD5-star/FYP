@@ -1,4 +1,3 @@
-import 'angles.dart';
 import 'cameras.dart';
 import 'points.dart';
 
@@ -146,24 +145,4 @@ class UnsupportedPoseSource implements PoseSource {
 
   @override
   void dispose() {}
-}
-
-PoseFrame poseFrameFromRows(
-  List<List<double>> rows,
-  List<double> visibility,
-  double width,
-  double height,
-  double timestamp,
-) {
-  final Points p = Points.nan(landmarkCount);
-  for (int i = 0; i < rows.length && i < landmarkCount; i++) {
-    p.set(i, rows[i][0], rows[i][1]);
-  }
-  return PoseFrame(
-    points: p,
-    visibility: visibility,
-    width: width,
-    height: height,
-    timestamp: timestamp,
-  );
 }

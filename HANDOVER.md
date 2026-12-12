@@ -297,6 +297,48 @@ These are your standing instructions, recorded so they survive the format:
 
 ## 8. Change log
 
+### 2026-10-02
+- Code restored on the new machine from the GitHub copy. Desktop games run
+  again from `python/games` with the pose model in `fit/models/pose`.
+- Play-tested the three desktop games end to end (jigsaw, attend, reach).
+  Notes kept for the phone version: reach feels laggy when the body is half
+  out of frame, and the attend loop pops once at the first play.
+
+### 2026-10-09
+- Built the games for a phone and tested them by hand. The camera opens,
+  ML Kit gives body points and the camera picker switches cameras.
+- Found on the phone: the reach targets sit too close to the screen edge in
+  portrait, and the jigsaw pieces are small for fingers. Both went on the list
+  for the phone redesign (done 2026-11-29).
+
+### 2026-10-18
+- Base for the face part of the AI: set up the HSEmotion ONNX models
+  (`enet_b0_8_best_vgaf`, `enet_b0_8_best_afew`, `enet_b2_8`) in
+  `fit/models/emotion` and ran `mood_engine` on the laptop camera.
+- Checked how steady the readings are frame to frame. Single frames jump a
+  lot, so the plan is to read over a time window instead (built later as the
+  30 s face reader, 2026-12-01).
+
+### 2026-10-27
+- Base for the chatbot: compared ways to run a language model for a mental
+  health chat. Chose an open model that can run without a cloud service, so
+  messages stay private. Gemma 3 picked for its small sizes (1B and 4B).
+- Ran Gemma 3 through Ollama on the laptop and tried first persona prompts:
+  short, warm replies, one question at a time, no diagnosis.
+
+### 2026-11-06
+- Reading on safety for support chatbots: how to spot risk in a message, when
+  to show help lines, and what a bot must never say. Drafted the first list of
+  risk words and the rule that a crisis reply stays on safety only.
+- Drafted the idea of a quiet analysis step that reads the chat and keeps
+  short notes about the person (feelings, likes, triggers) for later replies.
+
+### 2026-11-14
+- Tried the first chat loop in Dart against the laptop model (the client that
+  later became `tool/ollama.dart`) and saved sample chats to judge the tone.
+- Planned the app layout: the chatbot as the home screen with the games one
+  tap away, so a game can be suggested from inside the chat.
+
 ### 2026-11-21
 - Created `python/.venv` (Python 3.11) with numpy, opencv-contrib-python,
   onnxruntime, insightface, sqlcipher3-wheels, pytest, mediapipe, sounddevice.
@@ -969,3 +1011,8 @@ intent with a method or a time) sends an automatic SMS to the first
   - A fallback in `Brain.send`: when no risk words were seen, the person asked for an idea and the reply names none (`gaveIdea`), one line from `ideaFor()` is appended, matched to the recent messages (tired: water and fresh air; stress: the Listen game; lonely: message someone; stuck: a short walk; otherwise: music or daylight).
   - On the phone, "I am so tired and down, any tips" got a deep breath and a stretch from the model itself.
   - Also checked on the phone: "Get them on time" opened the Android page, and after allowing it, every reminder was re-planned as exact (window 0). A cold start restored the warm state in 0.19 s. Replies were 2 sentences.
+- Instant replies (2026-12-12): short common messages skip the model and get a ready reply at once (`quickReply` in guard.dart, used in `Brain.send` only when there are no risk words). It covers greetings, thanks, goodbyes, "who are you", "what can you do" and asking for a game; the game reply names the Listen, Puzzle and Move games, so the Play button shows. Longer messages such as "hi, I feel awful today" still go to Kago. No analysis runs after an instant reply. A test was added (262 pass).
+- Cleanup (2026-12-12):
+  - Removed functions nothing called (in attend, jigsaw, reach, prompts and app.dart).
+  - `engine_body` now holds only what the Move game uses (frame, landmarks, anchor, framing, normalisation, smoothing, occlusion, skeleton). The unused fitness parts (reps, holds, jumps, form score, recorder, profiles), the Android plugin and the example app were removed with their tests. 39 tests remain and pass.
+  - Removed `python/filter/body_sim` (a fitness simulator not used by PsyBot) and the unused pose models (full, heavy, hand). The lite model stays for the desktop reach game.

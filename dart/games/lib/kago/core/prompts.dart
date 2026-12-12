@@ -168,10 +168,6 @@ String system({
   return b.toString();
 }
 
-const String opener =
-    'Write the first message of a new chat: greet them by name in one or two '
-    'short sentences and gently invite them to share what is on their mind.';
-
 const String analyst = '''
 You read a chat between a PERSON and Kago (a wellbeing assistant). Return a private JSON reading of the PERSON only. Judge only from the PERSON's own words. When unsure, use 0, false and empty lists.
 

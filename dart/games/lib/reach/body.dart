@@ -5,17 +5,6 @@ import 'bridge.dart';
 import 'points.dart';
 import 'pose_source.dart';
 
-const List<List<String>> bones = <List<String>>[
-  <String>['leftShoulder', 'leftElbow'],
-  <String>['leftElbow', 'leftWrist'],
-  <String>['rightShoulder', 'rightElbow'],
-  <String>['rightElbow', 'rightWrist'],
-  <String>['leftHip', 'leftKnee'],
-  <String>['leftKnee', 'leftAnkle'],
-  <String>['rightHip', 'rightKnee'],
-  <String>['rightKnee', 'rightAnkle'],
-];
-
 const List<String> head = <String>[
   'nose',
   'leftEye',

@@ -130,4 +130,14 @@ void main() {
     expect(ideaFor('I feel stuck'), contains('walk'));
     expect(out.last.text, contains(prompts.replyRules));
   });
+
+  test('short common messages get an instant reply', () {
+    expect(quickReply('Hi!', 'Sam'), contains('Sam'));
+    expect(quickReply('thank you so much', 'Sam'), contains('welcome'));
+    expect(quickReply('bye', 'Sam'), contains('Take care'));
+    expect(quickReply('who are you?', 'Sam'), contains('Kago'));
+    expect(quickReply('I want to play a game', 'Sam'), contains('the Listen game'));
+    expect(quickReply('hi, I feel awful today', 'Sam'), isNull);
+    expect(quickReply('thanks but it did not help', 'Sam'), isNull);
+  });
 }

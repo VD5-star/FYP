@@ -155,3 +155,51 @@ String tidy(String raw, {bool done = false}) {
   }
   return done ? t.trim() : t;
 }
+
+final RegExp _greet = RegExp(
+  r"^(hi+|hello+|hey+|hiya|yo|salam|assalamu alaikum|good (morning|afternoon|evening))( there)?( kago)?$",
+);
+final RegExp _thanks = RegExp(
+  r"^(thanks?( you)?( so much| a lot)?|thx|ty|thank u)( kago)?$",
+);
+final RegExp _bye = RegExp(
+  r"^(bye+|goodbye|good night|gn|see (you|ya)( later)?|gtg|got to go|i have to go)( kago)?$",
+);
+final RegExp _who = RegExp(
+  r"^(who are you|what are you|are you (a )?(bot|robot|human|real|person|ai)|what is kago|who is kago)$",
+);
+final RegExp _can = RegExp(
+  r"^(what can you do|how can you help( me)?|help|what do you do)$",
+);
+final RegExp _game = RegExp(
+  r"^(i want to play( a game)?|can we play( a game)?|let'?s play( a game)?|play a game|suggest a game|any games?)$",
+);
+
+String? quickReply(String text, String name) {
+  final String t = text
+      .toLowerCase()
+      .replaceAll('’', "'")
+      .replaceAll(RegExp(r"[^a-z' ]"), ' ')
+      .replaceAll(RegExp(r'\s+'), ' ')
+      .trim();
+  if (t.isEmpty) return null;
+  if (_greet.hasMatch(t)) {
+    return 'Hi $name, good to hear from you. How are you feeling right now?';
+  }
+  if (_thanks.hasMatch(t)) {
+    return "You're welcome, $name. I'm here whenever you want to talk. Is there anything else on your mind?";
+  }
+  if (_bye.hasMatch(t)) {
+    return 'Take care, $name. Come back any time you want to talk.';
+  }
+  if (_who.hasMatch(t)) {
+    return "I'm Kago, the chat companion in PsyBot. I'm not a person or a therapist, but I'm here to listen and help you find small steps that feel good. What's on your mind?";
+  }
+  if (_can.hasMatch(t)) {
+    return 'I can listen when you want to talk, suggest small things that might lift your mood, and point you to a calming game. You can also set reminders in the Reminders tab. What would help most right now?';
+  }
+  if (_game.hasMatch(t)) {
+    return 'Sure! If you want to calm down, try the Listen game. If you want to keep your mind busy, the Puzzle game is good, and the Move game gets your body moving.';
+  }
+  return null;
+}

@@ -253,6 +253,4 @@ class Session {
     if (!finished) paused = !paused;
     return paused;
   }
-
-  void restart() => build();
 }

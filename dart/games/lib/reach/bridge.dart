@@ -17,10 +17,6 @@ class FrameScale {
 
   double toIsoY(double py) => py / unit;
 
-  double toPixelX(double ix) => ix * unit;
-
-  double toPixelY(double iy) => iy * unit;
-
   double get isoWidth => width / unit;
 
   double get isoHeight => height / unit;

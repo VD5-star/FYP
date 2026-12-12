@@ -178,6 +178,15 @@ class Brain {
       yield r.text;
       return;
     }
+    final String? quick = _words == 0 ? quickReply(clean, profile.callName) : null;
+    if (quick != null) {
+      _blocked = true;
+      session.messages.add(Message(false, quick));
+      _daysAway = null;
+      store.saveSession(session);
+      yield quick;
+      return;
+    }
     final Message reply = Message(false, '');
     final List<Turn> turns = _turns();
     final Session chat = session;

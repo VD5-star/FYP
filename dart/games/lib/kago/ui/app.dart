@@ -133,8 +133,6 @@ class Kago extends ChangeNotifier {
     apply();
     notifyListeners();
   }
-
-  void changed() => notifyListeners();
 }
 
 class KagoApp extends StatefulWidget {

@@ -407,19 +407,3 @@ Map<String, Float64List> renderAllSounds({
       n: renderSound(n, seconds: seconds, sr: sr),
   };
 }
-
-Float64List phraseFor(String name, int n, double seconds) {
-  switch (name) {
-    case 'stream':
-      return phrase(n, 5.3, 0.55, 0.30, 1.0, seconds);
-    case 'breeze':
-      return phrase(n, 8.0, 0.70, 0.22, 1.7, seconds);
-    case 'strings':
-      return phrase(n, 16.0, 0.42, 0.45, 2.4, seconds);
-    case 'deep':
-      return phrase(n, 10.7, 0.30, 0.60, 1.0, seconds);
-    case 'bowl':
-      return Float64List(n);
-  }
-  throw ArgumentError('unknown sound $name');
-}

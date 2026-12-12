@@ -609,13 +609,13 @@ void main() {
       final FakeLlm llm = FakeLlm()..fail = true;
       await t.pumpWidget(KagoApp(kago: Kago(s, makeLlm: (_) => llm)));
       await t.pump();
-      await t.enterText(find.byKey(const Key('input')), 'hello');
+      await t.enterText(find.byKey(const Key('input')), 'I had a rough day');
       await t.tap(find.byKey(const Key('send')));
       for (int i = 0; i < 5; i++) {
         await t.pump(const Duration(milliseconds: 20));
       }
       expect(find.textContaining('could not answer'), findsOneWidget);
-      expect(find.text('hello'), findsOneWidget);
+      expect(find.text('I had a rough day'), findsOneWidget);
     });
 
     testWidgets('chats menu lists saved chats only and opens one', (WidgetTester t) async {

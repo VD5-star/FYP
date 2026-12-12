@@ -106,10 +106,6 @@ Float64List irfft(Spectrum s, int n) {
   return re;
 }
 
-void fftComplex(Float64List re, Float64List im, {bool inverse = false}) {
-  _fftInPlace(re, im, inverse);
-}
-
 Float64List analyticEnvelope(Float64List x) {
   final int n = x.length;
   final Float64List re = Float64List(n);

@@ -19,15 +19,6 @@ class Points {
     return p;
   }
 
-  static Points fromPairs(List<List<double>> rows) {
-    final Points p = Points(rows.length);
-    for (int i = 0; i < rows.length; i++) {
-      p.xs[i] = rows[i][0];
-      p.ys[i] = rows[i][1];
-    }
-    return p;
-  }
-
   double x(int i) => xs[i];
 
   double y(int i) => ys[i];
@@ -45,9 +36,6 @@ class Points {
     p.ys.setAll(0, ys);
     return p;
   }
-
-  double distanceTo(int i, double px, double py) =>
-      hypot(xs[i] - px, ys[i] - py);
 
   double gap(int a, int b) => hypot(xs[a] - xs[b], ys[a] - ys[b]);
 }

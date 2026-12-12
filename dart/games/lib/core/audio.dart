@@ -84,14 +84,6 @@ class AudioEngine {
     } catch (_) {}
   }
 
-  void setLoopVolume(String name, double v) {
-    final SoundHandle? h = _loops[name];
-    if (h == null || !_ready) return;
-    try {
-      _soloud.setVolume(h, v);
-    } catch (_) {}
-  }
-
   void stopLoops() {
     if (!_ready) return;
     for (final SoundHandle h in _loops.values) {
