@@ -55,48 +55,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   Future<String?> _askPin() async {
-    final TextEditingController a = TextEditingController();
-    final TextEditingController b = TextEditingController();
     final String? pin = await showDialog<String>(
       context: context,
-      builder: (BuildContext c) => AlertDialog(
-        title: const Text('Choose a 4-digit PIN'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: <Widget>[
-            TextField(
-              key: const Key('pin-new'),
-              controller: a,
-              obscureText: true,
-              maxLength: 4,
-              keyboardType: TextInputType.number,
-              decoration: const InputDecoration(labelText: 'PIN'),
-            ),
-            TextField(
-              key: const Key('pin-again'),
-              controller: b,
-              obscureText: true,
-              maxLength: 4,
-              keyboardType: TextInputType.number,
-              decoration: const InputDecoration(labelText: 'PIN again'),
-            ),
-          ],
-        ),
-        actions: <Widget>[
-          TextButton(
-            onPressed: () => Navigator.pop(c),
-            child: const Text('Cancel'),
-          ),
-          TextButton(
-            key: const Key('pin-save'),
-            onPressed: () => Navigator.pop(c, a.text == b.text ? a.text : ''),
-            child: const Text('Save'),
-          ),
-        ],
-      ),
+      builder: (BuildContext c) => const _PinDialog(),
     );
-    a.dispose();
-    b.dispose();
     if (pin == null) return null;
     if (!RegExp(r'^\d{4}$').hasMatch(pin)) {
       _say('The two PINs must match and be 4 digits.');
@@ -395,4 +357,60 @@ class _SettingsScreenState extends State<SettingsScreen> {
       ],
     );
   }
+}
+
+class _PinDialog extends StatefulWidget {
+  const _PinDialog();
+
+  @override
+  State<_PinDialog> createState() => _PinDialogState();
+}
+
+class _PinDialogState extends State<_PinDialog> {
+  final TextEditingController _a = TextEditingController();
+  final TextEditingController _b = TextEditingController();
+
+  @override
+  void dispose() {
+    _a.dispose();
+    _b.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: const Text('Choose a 4-digit PIN'),
+    content: Column(
+      mainAxisSize: MainAxisSize.min,
+      children: <Widget>[
+        TextField(
+          key: const Key('pin-new'),
+          controller: _a,
+          obscureText: true,
+          maxLength: 4,
+          keyboardType: TextInputType.number,
+          decoration: const InputDecoration(labelText: 'PIN'),
+        ),
+        TextField(
+          key: const Key('pin-again'),
+          controller: _b,
+          obscureText: true,
+          maxLength: 4,
+          keyboardType: TextInputType.number,
+          decoration: const InputDecoration(labelText: 'PIN again'),
+        ),
+      ],
+    ),
+    actions: <Widget>[
+      TextButton(
+        onPressed: () => Navigator.pop(context),
+        child: const Text('Cancel'),
+      ),
+      TextButton(
+        key: const Key('pin-save'),
+        onPressed: () => Navigator.pop(context, _a.text == _b.text ? _a.text : ''),
+        child: const Text('Save'),
+      ),
+    ],
+  );
 }

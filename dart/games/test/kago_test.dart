@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:psybot_games/kago/ui/settings.dart';
 import 'package:psybot_games/kago/core/backup.dart';
 import 'package:psybot_games/kago/core/brain.dart';
 import 'package:psybot_games/kago/core/data.dart';
@@ -671,6 +672,28 @@ void main() {
       expect(x.reach, isTrue);
       expect(find.text('Every Fri at 8:00 PM'), findsOneWidget);
       expect(s.profile()!.pings.single.reach, isTrue);
+    });
+
+    testWidgets('closing the PIN dialog by tapping outside leaves the app working', (WidgetTester t) async {
+      phone(t);
+      final Store s = tempStore()..saveProfile(adult());
+      await t.pumpWidget(MaterialApp(home: SettingsScreen(kago: Kago(s, makeLlm: (_) => FakeLlm()), onWiped: ({bool saved = true}) {})));
+      await t.pumpAndSettle();
+      await t.scrollUntilVisible(
+        find.byKey(const Key('app-lock')),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await t.pumpAndSettle();
+      await t.tap(find.byKey(const Key('app-lock')));
+      await t.pumpAndSettle();
+      await t.enterText(find.byKey(const Key('pin-new')), '1234');
+      await t.pump();
+      await t.tapAt(const Offset(5, 5));
+      await t.pumpAndSettle();
+      expect(t.takeException(), isNull);
+      expect(find.byKey(const Key('pin-new')), findsNothing);
+      expect(s.profile()!.lock, isFalse);
     });
 
     testWidgets('bottom bar, chats sheet, account, settings theme and wipe', (WidgetTester t) async {

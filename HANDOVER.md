@@ -297,12 +297,15 @@ These are your standing instructions, recorded so they survive the format:
 
 ## 8. Change log
 
+### 2026-09-14
+- Part 2 started. Set up the phone app code base in Flutter (Dart): app
+  structure, shared design kit and the three games moved into one app.
+
 ### 2026-10-02
-- Code restored on the new machine from the GitHub copy. Desktop games run
-  again from `python/games` with the pose model in `fit/models/pose`.
-- Play-tested the three desktop games end to end (jigsaw, attend, reach).
-  Notes kept for the phone version: reach feels laggy when the body is half
-  out of frame, and the attend loop pops once at the first play.
+- Play-tested the three games in the Dart app (jigsaw, attend, reach) and
+  fixed what came up while building the code base.
+- Notes for the phone version: reach feels laggy when the body is half out
+  of frame, and the attend loop pops once at the first play.
 
 ### 2026-10-09
 - Built the games for a phone and tested them by hand. The camera opens,
@@ -333,8 +336,8 @@ These are your standing instructions, recorded so they survive the format:
 - Drafted the idea of a quiet analysis step that reads the chat and keeps
   short notes about the person (feelings, likes, triggers) for later replies.
 
-### 2026-11-14
-- Tried the first chat loop in Dart against the laptop model (the client that
+### 2026-11-12
+- Started Kago: tried the first chat loop in Dart against the laptop model (the client that
   later became `tool/ollama.dart`) and saved sample chats to judge the tone.
 - Planned the app layout: the chatbot as the home screen with the games one
   tap away, so a game can be suggested from inside the chat.
@@ -1022,3 +1025,5 @@ intent with a method or a time) sends an automatic SMS to the first
   - Figures: architecture, use case, activity, sequence, class, data and navigation diagrams, the Gantt chart, code images, phone screenshots (setup, chat, chat list, reminders) and a face confusion matrix. Face reader re-check on the labelled pool: 55% for one frame, 75% over a 30 s window (300 windows per label).
   - Fixed numbers: 31 survey respondents, 33 simulated users, 313 tests (262 app, 39 body tracking, 12 face reader), four tabs in the bottom bar.
   - Still open: screenshots of splash, risk card, games, account, settings and lock; UAT results; signed forms; Part 2 log sheets; survey questions; references clean-up; Turnitin.
+- Fix (2026-12-13): turning on the app lock and closing the PIN dialog by tapping outside it showed an error screen ('_dependents.isEmpty'), because the dialog's text controllers were disposed while it was still closing. The dialog is now its own widget (`_PinDialog` in settings.dart) that disposes its controllers when it is gone. Test: "closing the PIN dialog by tapping outside leaves the app working" (fails on the old code, passes now).
+- Report draft 3 (2026-12-13): `FYP Final Report - draft 3.docx/.pdf` on the Desktop (114 pages). Signed confidentiality and library forms, log sheets 4-6, project plan tables per semester and two Gantt charts (Part 2 from 14 Sep to 16 Dec 2026), emulator screenshots (splash, games panel, Listen, Puzzle, account, settings, support card, lock), chapter 5 laid out as in the guidelines (empty plan tables in 5.2, results in 5.3), a new section 5.3.4 on phone testing. No user testing results yet.
