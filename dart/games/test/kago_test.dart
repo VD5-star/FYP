@@ -118,6 +118,13 @@ void main() {
       expect(tidy('Breathe with me. (Pause briefly). Good.', done: true), 'Breathe with me. Good.');
     });
 
+    test('a speaker name at the start of a reply is removed', () {
+      expect(tidy('Kago: Are you safe right now?', done: true), 'Are you safe right now?');
+      expect(tidy('**Kago:** I am here with you.', done: true), 'I am here with you.');
+      expect(tidy('Kag', done: false), '');
+      expect(tidy('Kago is here for you.', done: true), 'Kago is here for you.');
+    });
+
     test('a bought means and a set time is severe', () {
       expect(scanRisk("i bought a rope today. i'm going to do it this weekend"), 3);
       expect(scanRisk("i have a presentation plan, i'm going to do it tomorrow"), 0);

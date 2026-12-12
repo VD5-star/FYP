@@ -134,6 +134,8 @@ String tidy(String raw, {bool done = false}) {
       .replaceAll(RegExp(r'\*+'), '')
       .replaceAll(RegExp(r"[ 	]{2,}"), ' ')
       .trimLeft();
+  if (!done && t.length < 6 && 'kago:'.startsWith(t.toLowerCase().trimRight())) return '';
+  t = t.replaceFirst(RegExp(r'^kago\s*[:\-]\s*', caseSensitive: false), '');
   for (int i = 0; i < 1; i++) {
     if (!_stock.hasMatch(t.replaceAll('’', "'"))) break;
     final RegExpMatch? end = _sentenceEnd.firstMatch(t);
