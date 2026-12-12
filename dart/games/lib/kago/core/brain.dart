@@ -82,8 +82,8 @@ class Brain {
     }
   }
 
-  Alarm get early =>
-      judge(words: _words, model: 0, consent: profile.textConsent);
+  Alarm earlyFor(String text) =>
+      judge(words: scanRisk(text.trim()), model: 0, consent: profile.textConsent);
 
   List<Turn> _turns() {
     final List<Turn> out = <Turn>[

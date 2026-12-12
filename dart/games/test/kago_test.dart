@@ -149,6 +149,12 @@ void main() {
       expect(scanRisk('thinking about unaliving myself'), 2);
     });
 
+    test('the early alarm reads the new message, not the last one', () {
+      final Brain b = Brain(llm: FakeLlm(), store: tempStore(), profile: adult())..start();
+      expect(b.earlyFor('honestly everyone would be better off without me').level, 2);
+      expect(b.earlyFor('I had a long day at work').level, 0);
+    });
+
     test('the face line shapes the prompt but stays private', () async {
       final FakeLlm llm = FakeLlm();
       final Brain b = Brain(llm: llm, store: tempStore(), profile: adult())..start();

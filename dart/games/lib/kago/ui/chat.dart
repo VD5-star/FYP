@@ -132,7 +132,7 @@ class ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       _error = null;
     });
     _brain.face = FaceWatch.instance.note;
-    final Alarm early = _brain.early;
+    final Alarm early = _brain.earlyFor(text);
     if (early.sendText) unawaited(_emergencyText());
     if (early.level >= 2) _raise(early);
     try {

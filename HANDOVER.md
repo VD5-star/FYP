@@ -1037,3 +1037,6 @@ intent with a method or a time) sends an automatic SMS to the first
 - New clean Gantt charts; Overview and Project Plan at the start of Part 2; UAT from 12 December 2026.
 - UAT plan in 5.2.3 now follows the real tester sheet (19 tasks); result tables in 5.3.5 left empty for the testers' answers.
 - Appendix E: the Part 1 survey questions; Appendix F: tester sheet text. Move game screenshot and a new support card screenshot added.
+
+## 2026-12-13: Support card shows at once
+- The early alarm now scans the new message (earlyFor) instead of the previous one, so the support card appears as soon as a risky message is sent, without waiting for the analysis. Test added (265 app tests pass).
