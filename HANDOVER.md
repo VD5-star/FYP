@@ -1030,3 +1030,10 @@ intent with a method or a time) sends an automatic SMS to the first
 
 ## 2026-12-13: Speaker name removed from replies
 - tidy() in guard.dart now strips a leading "Kago:" that the model sometimes adds, and hides it while the reply streams. Test added (264 app tests pass, analyze clean).
+
+## 2026-12-13: Final report (Word)
+- One Word file on the Desktop, "FYP Final Report.docx"; old drafts moved to the Recycle Bin.
+- Abstract kept as on the signed library form. References fixed (wrong or missing authors) and sorted. Long dashes removed.
+- New clean Gantt charts; Overview and Project Plan at the start of Part 2; UAT from 12 December 2026.
+- UAT plan in 5.2.3 now follows the real tester sheet (19 tasks); result tables in 5.3.5 left empty for the testers' answers.
+- Appendix E: the Part 1 survey questions; Appendix F: tester sheet text. Move game screenshot and a new support card screenshot added.
