@@ -112,4 +112,22 @@ void main() {
     }
     expect(plan(Profile(nickname: 'a', age: 20), DateTime(2026, 12, 7)), isEmpty);
   });
+
+  test('a request for ideas is spotted and gets a direct note', () {
+    expect(wantsIdea('I feel stuck and low today, what can I do'), isTrue);
+    expect(wantsIdea('idk what to do anymore'), isTrue);
+    expect(wantsIdea('any tips for sleep?'), isTrue);
+    expect(wantsIdea('I had a long day'), isFalse);
+    final List<Turn> out = Mind.steady(const <Turn>[
+      Turn('system', prompts.persona),
+      Turn('user', 'what should I do'),
+    ]);
+    expect(out.last.text, endsWith(prompts.ideaNow));
+    expect(gaveIdea('Maybe a short walk would help?'), isTrue);
+    expect(gaveIdea('What feels like the biggest hurdle?'), isFalse);
+    expect(ideaFor('I am so tired'), contains('water'));
+    expect(ideaFor('exams are stressing me'), contains('the Listen game'));
+    expect(ideaFor('I feel stuck'), contains('walk'));
+    expect(out.last.text, contains(prompts.replyRules));
+  });
 }

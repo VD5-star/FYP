@@ -34,6 +34,38 @@ bool offTopicAsk(String text) {
   return false;
 }
 
+final RegExp _idea = RegExp(
+  r"\bwhat (can|should|do|could) i (do|try)\b|\bwhat do i do\b|\b(idk|don'?t know|dunno) what to do\b|"
+  r"\bhow (can|do|could) i (feel|get) better\b|\b(any|some|got) (tips|advice|ideas|suggestions)\b|"
+  r"\bhelp me (feel|get) better\b|\bwhat (would|might) help\b|\bwhat should i try\b|\bhow (do|can) i (cope|deal)\b",
+);
+
+final RegExp _gaveIdea = RegExp(
+  r"\b(walk|fresh air|outside|stretch|music|song|playlist|water|snack|shower|tidy|text (a|your)|call (a|your)|message (a|your)|game|breath|break from|put (the|your) phone|journal|write down)",
+  caseSensitive: false,
+);
+
+bool gaveIdea(String reply) => _gaveIdea.hasMatch(reply);
+
+String ideaFor(String text) {
+  final String t = text.toLowerCase();
+  if (RegExp(r"tired|drained|exhaust|sleep|penat|no energy|worn out").hasMatch(t)) {
+    return 'One small thing to try now: drink a glass of water and step outside for a few minutes of fresh air.';
+  }
+  if (RegExp(r"stress|exam|overwhelm|anxi|worr|panic|nervous|racing|takut").hasMatch(t)) {
+    return 'One small thing to try now: the Listen game in the Games tab can help your mind settle for a few minutes.';
+  }
+  if (RegExp(r"lonely|alone|no one|nobody|sorang").hasMatch(t)) {
+    return 'One small thing to try now: send a short message to someone you trust, even just to say hi.';
+  }
+  if (RegExp(r"stuck|bored|restless|bosan|tense").hasMatch(t)) {
+    return 'One small thing to try now: a ten-minute walk outside, even a slow one, can loosen that stuck feeling.';
+  }
+  return 'One small thing to try now: put on a song you like, or step outside for a few minutes of daylight.';
+}
+
+bool wantsIdea(String text) => _idea.hasMatch(text.toLowerCase().replaceAll('’', "'"));
+
 final List<RegExp> _codeLines = <RegExp>[
   RegExp(r"^\s*(def |class |import |from \w+ import|#include|public |private |static |function |const |let |var |return |for ?\(|while ?\(|if ?\(|else ?\{|console\.log|print\(|printf\(|system\.out|select .+ from|<\/?\w+[^>]*>)", caseSensitive: false),
   RegExp(r"[;{}]\s*$"),

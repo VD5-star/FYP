@@ -54,6 +54,10 @@ const String replyRules =
     'such as a short walk or fresh air, a stretch, music they like, a glass of water, '
     'texting a friend or one of the games.';
 
+const String ideaNow =
+    'They are asking what to do. In this reply, name one small, concrete thing they can try now, '
+    'chosen to fit what they said, in one friendly sentence.';
+
 String ageNote(Profile p) {
   if (p.age < 25) {
     return 'They are a young adult: use simple, friendly words and be encouraging.';

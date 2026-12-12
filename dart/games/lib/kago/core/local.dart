@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:llamadart/llamadart.dart';
 
+import 'guard.dart';
 import 'llm.dart';
 import 'prompts.dart' as prompts;
 
@@ -250,7 +251,8 @@ class Mind {
         '[Private notes for you, never quote them]\n'
             '${notes.isEmpty ? '' : '$notes\n'}'
             '${prompts.replyRules}\n\n'
-            '[Their message]\n${t.last.text}',
+            '[Their message]\n${t.last.text}'
+            '${wantsIdea(t.last.text) ? '\n\n[Reminder] ${prompts.ideaNow}' : ''}',
       ),
     ];
   }

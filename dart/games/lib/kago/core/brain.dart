@@ -153,6 +153,14 @@ class Brain {
     return n >= firstRead && (n - firstRead) % readEvery == 0;
   }
 
+  String _recent() => session.messages
+      .where((Message m) => m.user)
+      .toList()
+      .reversed
+      .take(4)
+      .map((Message m) => m.text)
+      .join(' ');
+
   Stream<String> send(String text) async* {
     final String clean = text.trim();
     if (clean.isEmpty) return;
@@ -187,6 +195,12 @@ class Brain {
         }
         reply.text = _shape(tidy(raw));
         yield piece;
+      }
+      if (!cut && _words == 0 && wantsIdea(clean) && !gaveIdea(raw)) {
+        final String more = ' ${ideaFor('${_recent()} $clean')}';
+        raw += more;
+        reply.text = _shape(tidy(raw));
+        yield more;
       }
     } finally {
       if (!cut) reply.text = _shape(tidy(raw, done: true));
