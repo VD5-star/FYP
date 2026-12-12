@@ -45,6 +45,33 @@ class Nudge {
     return await a?.requestNotificationsPermission() ?? false;
   }
 
+  static bool _exact = false;
+
+  static AndroidFlutterLocalNotificationsPlugin? get _android => _n
+      .resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();
+
+  static Future<bool> onTime() async {
+    if (!_ready) return true;
+    try {
+      _exact = await _android?.canScheduleExactNotifications() ?? false;
+    } catch (_) {
+      _exact = false;
+    }
+    return _exact;
+  }
+
+  static Future<bool> askOnTime() async {
+    if (!_ready) return true;
+    try {
+      await _android?.requestExactAlarmsPermission();
+    } catch (_) {}
+    return onTime();
+  }
+
+  static AndroidScheduleMode get _mode => _exact
+      ? AndroidScheduleMode.exactAllowWhileIdle
+      : AndroidScheduleMode.inexactAllowWhileIdle;
+
   static tz.TZDateTime _at(DateTime local) => tz.TZDateTime.from(local.toUtc(), tz.UTC);
 
   static Future<void> daily(int minutes) async {
@@ -88,12 +115,13 @@ class Nudge {
           await _n.cancel(id: r.id);
         }
       }
+      await onTime();
       for (final Planned x in plan(p, DateTime.now())) {
         await _n.zonedSchedule(
           id: x.id,
           scheduledDate: _at(x.at),
           notificationDetails: _look,
-          androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+          androidScheduleMode: _mode,
           title: 'Kago',
           body: x.body,
         );

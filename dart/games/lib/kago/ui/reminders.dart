@@ -15,12 +15,46 @@ class RemindersScreen extends StatefulWidget {
   State<RemindersScreen> createState() => _RemindersScreenState();
 }
 
-class _RemindersScreenState extends State<RemindersScreen> {
+class _RemindersScreenState extends State<RemindersScreen>
+    with WidgetsBindingObserver {
   Profile get _p => widget.kago.profile!;
+  bool _onTime = true;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _check();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _check();
+  }
+
+  Future<void> _check() async {
+    final bool was = _onTime;
+    final bool ok = await Nudge.onTime();
+    if (ok && !was) await Nudge.schedule(_p);
+    if (mounted && ok != _onTime) setState(() => _onTime = ok);
+  }
+
+  Future<void> _askOnTime() async {
+    final bool ok = await Nudge.askOnTime();
+    if (ok) await Nudge.schedule(_p);
+    if (mounted) setState(() => _onTime = ok);
+  }
 
   void _save() {
     widget.kago.saveProfile();
     if (mounted) setState(() {});
+    _check();
   }
 
   void _say(String text) {
@@ -162,6 +196,15 @@ class _RemindersScreenState extends State<RemindersScreen> {
                       size: 20,
                       onTap: () => _remove(x),
                     ),
+                  ),
+                if (!_onTime && (_p.cheer || _p.pings.isNotEmpty))
+                  Line(
+                    key: const Key('on-time'),
+                    title: 'Get them on time',
+                    detail: 'Android can delay reminders by up to an hour. '
+                        'Tap and allow "Alarms and reminders" for PsyBot.',
+                    icon: Icons.alarm_on_outlined,
+                    onTap: _askOnTime,
                   ),
                 const SizedBox(height: 8),
                 Align(

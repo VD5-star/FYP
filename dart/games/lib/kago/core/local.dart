@@ -242,13 +242,14 @@ class Mind {
     final String all = t.first.text;
     if (!all.startsWith(prompts.persona)) return t;
     final String notes = all.substring(prompts.persona.length).trim();
-    if (notes.isEmpty) return t;
     return <Turn>[
       Turn('system', prompts.persona),
       ...t.sublist(1, t.length - 1),
       Turn(
         'user',
-        '[Private notes for you, never quote them]\n$notes\n\n'
+        '[Private notes for you, never quote them]\n'
+            '${notes.isEmpty ? '' : '$notes\n'}'
+            '${prompts.replyRules}\n\n'
             '[Their message]\n${t.last.text}',
       ),
     ];
@@ -290,7 +291,7 @@ class OnDevice implements Llm {
 
   @override
   Stream<String> chat(List<Turn> turns, {double temperature = 0.7}) =>
-      mind.stream(weights, turns, temperature: temperature, maxTokens: 250);
+      mind.stream(weights, turns, temperature: temperature, maxTokens: 200);
 
   @override
   Future<String> json(List<Turn> turns) async {
