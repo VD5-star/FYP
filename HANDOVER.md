@@ -955,3 +955,8 @@ intent with a method or a time) sends an automatic SMS to the first
     - Report draft: model facts in 2.4.1; the libraries table; FR12 and FR13; new sections 4.5.13 Chat List and 4.5.14 Reminders; 260 tests; references for llama.cpp, llamadart and the unsloth GGUF.
     - Tester files: Task 12 and scenario E now use the chat menu; the email says 720 MB.
   - Tests: 260 pass; analyze is clean. The phone was not used for testing; the app was uninstalled from it on request.
+- Phone test (2026-12-12, vivo Y36): the model download took about a minute. The first word took 6-9 s in a warm chat, 15 s after switching chats, and 44-72 s for the persona on a cold start. The chat survives a force-stop. The ☰ list opens and continues old chats. Daily encouragement and a custom reminder were scheduled; the 11:03 reminder fired at 11:03:51 (Android uses inexact alarms, and the delay can reach an hour for times far ahead). On the lock screen the notification shows as private.
+- Fixes after the phone test (2026-12-12):
+  - `Mind.warm` now saves the KV state of the persona to `models/kago-<hash>.state` (llamadart `stateSaveFile`) after the first warm-up. Later cold starts restore it (`stateLoadFile`), which cut the warm-up from 71 s to 0.2 s on the phone. The hash covers the model source and the persona, so a new persona or model writes a new file. A file that fails to load is deleted, and the persona is read again.
+  - In the chat drawer, the new-chat buttons are stacked ("New saved chat" / "New passing chat"), so they are no longer cut off.
+  - `tidy()` strips markdown asterisks (the 1B model wrote *most*).

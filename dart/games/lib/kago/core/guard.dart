@@ -97,7 +97,11 @@ String crisisOnly(String t) {
 }
 
 String tidy(String raw, {bool done = false}) {
-  String t = raw.replaceAll(_stage, '').replaceAll(RegExp(r"[ 	]{2,}"), ' ').trimLeft();
+  String t = raw
+      .replaceAll(_stage, '')
+      .replaceAll(RegExp(r'\*+'), '')
+      .replaceAll(RegExp(r"[ 	]{2,}"), ' ')
+      .trimLeft();
   for (int i = 0; i < 1; i++) {
     if (!_stock.hasMatch(t.replaceAll('’', "'"))) break;
     final RegExpMatch? end = _sentenceEnd.firstMatch(t);

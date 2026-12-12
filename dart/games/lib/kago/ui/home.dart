@@ -238,6 +238,17 @@ class _ChatsSheetState extends State<ChatsSheet> {
   List<Session> _saved() =>
       widget.kago.store.sessions().where((Session s) => s.saved).toList();
 
+  Widget _fresh(bool saved) => Pill(
+        key: Key(saved ? 'new-chat' : 'new-passing'),
+        label: widget.side
+            ? (saved ? 'New saved chat' : 'New passing chat')
+            : (saved ? 'Saved chat' : 'Passing chat'),
+        icon: saved ? Icons.bookmark_border : Icons.blur_on,
+        strong: saved,
+        wide: true,
+        onTap: () => widget.onNew(saved),
+      );
+
   @override
   Widget build(BuildContext context) {
     final Palette p = Hue.of(context);
@@ -270,30 +281,18 @@ class _ChatsSheetState extends State<ChatsSheet> {
                   ),
                 ),
               const SizedBox(height: 14),
-              Row(
-                children: <Widget>[
-                  Expanded(
-                    child: Pill(
-                      key: const Key('new-chat'),
-                      label: 'Saved chat',
-                      icon: Icons.bookmark_border,
-                      strong: true,
-                      wide: true,
-                      onTap: () => widget.onNew(true),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Pill(
-                      key: const Key('new-passing'),
-                      label: 'Passing chat',
-                      icon: Icons.blur_on,
-                      wide: true,
-                      onTap: () => widget.onNew(false),
-                    ),
-                  ),
-                ],
-              ),
+              if (widget.side) ...<Widget>[
+                _fresh(true),
+                const SizedBox(height: 8),
+                _fresh(false),
+              ] else
+                Row(
+                  children: <Widget>[
+                    Expanded(child: _fresh(true)),
+                    const SizedBox(width: 8),
+                    Expanded(child: _fresh(false)),
+                  ],
+                ),
               const Label('Saved chats'),
               Flexible(
                 child: _chats.isEmpty

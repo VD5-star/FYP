@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:llamadart/llamadart.dart';
@@ -50,22 +51,62 @@ class Mind {
 
   void stop() => _engine?.cancelGeneration();
 
-  Future<void> warm(Weights w) async {
-    try {
-      await stream(
-        w,
-        const <Turn>[
-          Turn('system', prompts.persona),
-          Turn('user', 'Hi'),
-        ],
-        temperature: 0.1,
-        maxTokens: 1,
-      ).drain<void>();
-    } catch (_) {}
+  static final List<LlamaChatMessage> _opening = <LlamaChatMessage>[
+    LlamaChatMessage.fromText(role: LlamaChatRole.system, text: prompts.persona),
+    LlamaChatMessage.fromText(role: LlamaChatRole.user, text: 'Hi'),
+  ];
+
+  static String? _dir;
+
+  static String? primedFile(Weights w) {
+    final String? dir = _dir;
+    if (dir == null) return null;
+    int h = 0x811c9dc5;
+    for (final int c in '${w.source}\n${prompts.persona}'.codeUnits) {
+      h = ((h ^ c) * 0x01000193) & 0xffffffff;
+    }
+    return '$dir/kago-${h.toRadixString(16)}.state';
   }
 
-  static void keepIn(String dir) =>
-      DefaultModelDownloadManager.globalCacheDirectory = dir;
+  Future<void> warm(Weights w) async {
+    final void Function() release = await _hold();
+    try {
+      final LlamaEngine e = await load(w, cachedOnly: true);
+      final Stopwatch clock = Stopwatch()..start();
+      final String? path = e.supportsStatePersistence ? primedFile(w) : null;
+      if (path != null && File(path).existsSync()) {
+        try {
+          await e.stateLoadFile(path, tokenCapacity: params.contextSize);
+          debugPrint('KAGO warm: restored in ${clock.elapsedMilliseconds}ms');
+          return;
+        } catch (_) {
+          try {
+            File(path).deleteSync();
+          } catch (_) {}
+        }
+      }
+      await e
+          .create(
+            _opening,
+            params: const GenerationParams(maxTokens: 1, temp: 0.1),
+          )
+          .textDeltas()
+          .drain<void>();
+      debugPrint('KAGO warm: read in ${clock.elapsedMilliseconds}ms');
+      if (path == null) return;
+      final List<int> tokens =
+          await e.tokenize((await e.chatTemplate(_opening)).prompt);
+      await e.stateSaveFile(path, tokens: tokens);
+    } catch (_) {
+    } finally {
+      release();
+    }
+  }
+
+  static void keepIn(String dir) {
+    DefaultModelDownloadManager.globalCacheDirectory = dir;
+    _dir = dir;
+  }
 
   Future<bool> stored(Weights w) async {
     if (readyFor(w)) return true;
